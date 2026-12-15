@@ -1212,6 +1212,24 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
 .mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
 .mr-link { word-break: break-all; font-size: 12.5px; }
+/* Color de canal como en la pantallita de la M32 */
+.scrib.col { background: var(--sc); color: #121513; }
+.scrib.col.inv { background: #0b0d0c; color: var(--sc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 40%, transparent); }
+.strip.sel .scrib.col { background: var(--sc); color: #121513; outline: 2px solid var(--sel-on); outline-offset: 1px; }
+.strip.sel .scrib.col.inv { background: #0b0d0c; color: var(--sc); }
+.chn.col { background: var(--sc); color: #121513; }
+.chn.col.inv { background: #0b0d0c; color: var(--sc); }
+.cslot.col > span.mono { background: var(--sc); color: #121513; border-radius: 4px; text-align: center; font-weight: 600; padding: 2px 0; }
+.cslot.col.inv > span.mono { background: #0b0d0c; color: var(--sc); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; margin: 6px 0 4px; }
+.sw { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 14px; }
+.sw input { margin: 0; accent-color: var(--accent); }
+.sw-c { width: 18px; height: 18px; flex: none; border-radius: 4px; background: var(--sc); border: 1px solid rgba(0, 0, 0, .22); }
+.sw-c.off { background: #1b1f1d; }
+.sc-prev { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.sc-prev .note { margin: 0; }
+.sc-box { display: inline-block; padding: 6px; border-radius: 6px; background: var(--panel); }
+.sc-box .scrib { width: 78px; min-height: 30px; }
 /* Aviso de la versión web para quien entra a Claude sin sesión */
 .webhint { margin-bottom: 14px; }
 .wh-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
@@ -1371,6 +1389,15 @@ const SHAPE_LABELS = {
   ebateria: 'Batería electrónica', teclado: 'Teclado', sint: 'Sintetizador', ampli: 'Amplificador', guitarra: 'Guitarra o bajo',
   notebook: 'Notebook', atril: 'Atril', caja: 'Caja', pc: 'Computadora'
 };
+// Colores de la pantallita de cada canal (scribble strip) de la M32: los mismos 8 de la consola.
+// Normal: la pantallita se ilumina de ese color con letras oscuras. Invertido: fondo negro y letras de color.
+const CH_COLORS = { '': ['Apagado', null], rd: ['Rojo', '#ff5d55'], gn: ['Verde', '#4fd47e'], ye: ['Amarillo', '#ffe04a'], bl: ['Azul', '#6b96ff'], mg: ['Magenta', '#f06ad2'], cy: ['Cian', '#45d6ee'], wh: ['Blanco', '#f1f3f4'] };
+function chColor(v) { return typeof v === 'string' && v && Object.prototype.hasOwnProperty.call(CH_COLORS, v) ? v : ''; }
+// Clase y color para mostrar un canal con su color de la consola
+function scribCol(c) {
+  const k = c && chColor(c.color), hex = k ? CH_COLORS[k][1] : null;
+  return hex ? { cls: ' col' + (c.inv ? ' inv' : ''), sty: ` style="--sc:${hex}"` } : { cls: '', sty: '' };
+}
 const STANDS = { '': 'Sin pie', alto: 'Pie alto', bajo: 'Pie bajo', pinza: 'Pinza', mesa: 'Base de mesa' };
 const PAN_OPTS = [[0, 'Centro'], [-100, 'Izquierda (L)'], [100, 'Derecha (R)']];
 
@@ -1829,7 +1856,8 @@ function normalizeConfig(raw) {
       model: str(x.model, '', 60), stand: Object.prototype.hasOwnProperty.call(STANDS, x.stand) ? x.stand : '',
       pan: Math.round(num(x.pan, -100, 100, 0)), sala: x.sala !== false,
       mons: uniq((Array.isArray(x.mons) ? x.mons : []).filter(id => monIds.has(id))),
-      conn: where === 'aux' ? (x.conn === 'rca' ? 'rca' : 'trs') : undefined
+      conn: where === 'aux' ? (x.conn === 'rca' ? 'rca' : 'trs') : undefined,
+      color: chColor(x.color) || undefined, inv: chColor(x.color) && x.inv === true ? true : undefined
     }));
     return inst;
   }).filter(i => i.ch.length);
@@ -5842,7 +5870,7 @@ function instCard(inst) {
 function chRow(c, s) {
   const t = TIPOS[c.type];
   const mons = c.mons.map(id => BUSES.find(b => b.id === id)).filter(Boolean).sort((a, z) => a.n - z.n).map(b => `M${b.n}`);
-  return `<li><button class="chrow" id="ch-${c.id}" data-act="r-editch" data-arg="${c.id}" aria-label="Editar ${s ? chTxt(s.ch) : 'canal'} ${esc(c.name)}"><span class="chn mono">${s ? chNum(s.ch) : '—'}</span><span class="chb"><b>${esc(c.name)}</b><small>${esc(t.label)}${s && s.where === 'aux' ? ' · ' + esc(auxJack(s.input, s.conn)) : ''}${c.model ? ' · ' + esc(c.model) : ''}</small></span><span class="chtags">${t.phantom ? '<span class="tag t48">+48V</span>' : ''}${c.sala ? '' : '<span class="tag">Solo monitores</span>'}${mons.length > 4 ? `<span class="tag">${mons.length} mezclas</span>` : mons.map(m => `<span class="tag">${m}</span>`).join('')}</span></button></li>`;
+  return `<li><button class="chrow" id="ch-${c.id}" data-act="r-editch" data-arg="${c.id}" aria-label="Editar ${s ? chTxt(s.ch) : 'canal'} ${esc(c.name)}"><span class="chn mono${scribCol(c).cls}"${scribCol(c).sty}>${s ? chNum(s.ch) : '—'}</span><span class="chb"><b>${esc(c.name)}</b><small>${esc(t.label)}${s && s.where === 'aux' ? ' · ' + esc(auxJack(s.input, s.conn)) : ''}${c.model ? ' · ' + esc(c.model) : ''}</small></span><span class="chtags">${t.phantom ? '<span class="tag t48">+48V</span>' : ''}${c.sala ? '' : '<span class="tag">Solo monitores</span>'}${mons.length > 4 ? `<span class="tag">${mons.length} mezclas</span>` : mons.map(m => `<span class="tag">${m}</span>`).join('')}</span></button></li>`;
 }
 function chanGrid() {
   const by = {}, bw = blockWhere(CFG);
@@ -5853,7 +5881,7 @@ function chanGrid() {
     h += `<div class="cblk"><div class="cblk-h"><b class="mono">${blockRange(k)}</b><span>${w === 'dl32' ? 'DL32 · escenario' : w === 'local' ? 'M32 · cabina' : 'Sin uso'}</span>${w ? `<button class="linkbtn" id="blk-side-${k}" data-act="r-blockside" data-arg="${k}" aria-label="Pasar el bloque ${blockRange(k)} a ${w === 'local' ? 'la DL32 (escenario)' : 'la M32 (cabina)'}">Cambiar</button>` : ''}</div><ol>`;
     for (let n = k * 8 + 1; n <= k * 8 + 8; n++) {
       const x = by[n];
-      h += x ? `<li><button class="cslot" id="cs-${n}" data-act="r-editch" data-arg="${x.id}" aria-label="Canal ${n}: ${esc(x.name)}. Editar"><span class="mono">${n}</span><b>${esc(x.name)}</b></button></li>`
+      h += x ? `<li><button class="cslot${scribCol(x.cfg).cls}"${scribCol(x.cfg).sty} id="cs-${n}" data-act="r-editch" data-arg="${x.id}" aria-label="Canal ${n}: ${esc(x.name)}. Editar"><span class="mono">${n}</span><b>${esc(x.name)}</b></button></li>`
         : `<li><button class="cslot free" id="cs-${n}" data-act="r-slot" data-arg="${n}" aria-label="Canal ${n}: sin asignar. Agregar algo acá"><span class="mono">${n}</span><i>Sin asignar</i></button></li>`;
     }
     h += '</ol></div>';
@@ -5861,7 +5889,7 @@ function chanGrid() {
   h += `<div class="cblk"><div class="cblk-h"><b class="mono">Aux 1–8</b><span>M32 · atrás</span></div><ol>`;
   for (let k = 1; k <= 8; k++) {
     const n = AUX0 + k, x = by[n], jack = k <= AUX_IN ? (k >= 5 ? `AUX IN ${k} o RCA` : `AUX IN ${k}`) : 'Reproductor USB';
-    h += x ? `<li><button class="cslot" id="cs-${n}" data-act="r-editch" data-arg="${x.id}" aria-label="Aux ${k}: ${esc(x.name)}. Editar"><span class="mono">A${k}</span><b>${esc(x.name)}</b></button></li>`
+    h += x ? `<li><button class="cslot${scribCol(x.cfg).cls}"${scribCol(x.cfg).sty} id="cs-${n}" data-act="r-editch" data-arg="${x.id}" aria-label="Aux ${k}: ${esc(x.name)}. Editar"><span class="mono">A${k}</span><b>${esc(x.name)}</b></button></li>`
       : k <= AUX_IN ? `<li><button class="cslot free" id="cs-${n}" data-act="r-slot" data-arg="${n}" aria-label="Aux ${k}: sin asignar. Agregar algo acá"><span class="mono">A${k}</span><i>${jack}</i></button></li>`
       : `<li><span class="cslot free static"><span class="mono">A${k}</span><i>${jack}</i></span></li>`;
   }
@@ -5974,6 +6002,12 @@ ${aux ? `<div class="fld"><label for="ec-conn">Conector</label><select class="in
 <div class="fld2"><div class="fld"><label for="ec-stand">Pie</label><select class="inp" id="ec-stand">${optList(Object.entries(STANDS), c.stand)}</select></div>
 <div class="fld"><label for="ec-pan">Paneo</label><select class="inp" id="ec-pan">${optList(pans, c.pan)}</select></div></div>
 <label class="chk"><input type="checkbox" id="ec-sala"${c.sala ? ' checked' : ''}><span>Va a la sala (Main LR). Destildalo para canales que van solo a monitores, como el click.</span></label>`;
+    const curCol = chColor(c.color), pv = scribCol(c);
+    h += `<fieldset class="fld"><legend>Color en la consola</legend><p class="note">Elegí el mismo color que tiene el canal en la pantallita de la M32.</p><div class="swatches" role="radiogroup" aria-label="Color del canal">${Object.entries(CH_COLORS).map(([k, [l, hex]]) => `<label class="sw"><input type="radio" name="ec-color" id="ec-col-${k || 'off'}" value="${k}"${k === curCol ? ' checked' : ''}><span class="sw-c${hex ? '' : ' off'}"${hex ? ` style="--sc:${hex}"` : ''} aria-hidden="true"></span><span>${l}</span></label>`).join('')}</div>`;
+    h += `<div class="checks"><label class="chk"><input type="checkbox" id="ec-inv"${c.inv ? ' checked' : ''}${curCol ? '' : ' disabled'}><span>Invertido: letras de color sobre fondo negro, como la opción «i» de la M32.</span></label>`;
+    if (inst.ch.length > 1) h += `<label class="chk"><input type="checkbox" id="ec-colall"><span>Usar este color en los ${inst.ch.length} canales de ${esc(inst.name)}.</span></label>`;
+    h += '</div>';
+    h += `<div class="sc-prev"><span class="note">Así se ve en la consola:</span><span class="sc-box"><span class="scrib${pv.cls}"${pv.sty} id="ec-scprev">${esc(shortName(c.name))}</span></span></div></fieldset>`;
     h += '<fieldset class="fld"><legend>Mezclas que lo piden</legend>';
     if (BUSES.length) h += `<div class="checks">${BUSES.map(b => `<label class="chk"><input type="checkbox" id="ec-m-${b.id}" value="${b.id}"${c.mons.includes(b.id) ? ' checked' : ''}><span>M${b.n} · ${esc(b.label)} <span class="opt">(${esc(MON_KIND_SHORT[b.kind])})</span></span></label>`).join('')}</div>`;
     else h += '<p class="note">No hay mezclas en el rider.</p>';
@@ -6069,6 +6103,20 @@ function saveInstForm(id) {
   const closed = cfgChanged(true);
   toast('ok', `Cambios aplicados en ${inst.name}.${moved ? (inst.where === 'aux' ? ` Entra por ${chRange(SOURCES.filter(x => x.instId === inst.id).map(x => x.ch))}, atrás de la M32.` : ` Sus canales pasaron al ${rangesText(SOURCES.filter(x => x.instId === inst.id).map(x => x.ch))}${moved && inst.where !== 'aux' ? ', porque ese bloque es del otro lado o venían de una entrada auxiliar' : ''}.`) : ''}${closedNote(closed)}`);
 }
+// Vista previa del color mientras se edita el canal
+function ecPreview() {
+  const pv = document.getElementById('ec-scprev');
+  if (!pv) return;
+  const colEl = document.querySelector('#sheet input[name="ec-color"]:checked'), col = chColor(colEl && colEl.value);
+  const inv = document.getElementById('ec-inv'), name = document.getElementById('ec-name');
+  if (inv) { inv.disabled = !col; if (!col) inv.checked = false; }
+  const k = scribCol({ color: col, inv: !!(inv && inv.checked) });
+  pv.className = 'scrib' + k.cls;
+  if (col) pv.style.setProperty('--sc', CH_COLORS[col][1]); else pv.style.removeProperty('--sc');
+  if (name) pv.textContent = shortName(name.value.trim() || 'Canal');
+}
+document.addEventListener('change', e => { const t = e.target; if (t && (t.name === 'ec-color' || t.id === 'ec-inv')) ecPreview(); });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'ec-name') ecPreview(); });
 function saveChForm(id) {
   const f = chById(id);
   if (!f) { closeSheet(); return; }
@@ -6085,9 +6133,12 @@ function saveChForm(id) {
   c.pan = clamp(parseInt($('#ec-pan').value, 10) || 0, -100, 100);
   c.sala = $('#ec-sala').checked;
   c.mons = BUSES.filter(b => { const el = document.getElementById('ec-m-' + b.id); return el && el.checked; }).map(b => b.id);
+  const colEl = document.querySelector('#sheet input[name="ec-color"]:checked'), col = chColor(colEl && colEl.value), inv = !!(col && $('#ec-inv') && $('#ec-inv').checked);
+  const all = $('#ec-colall') && $('#ec-colall').checked;
+  for (const x of all ? f.inst.ch : [c]) { x.color = col || undefined; x.inv = inv || undefined; }
   UI.sheet = null;
   const closed = cfgChanged(true);
-  toast('ok', `Cambios aplicados en ${c.name}.${closedNote(closed)}`);
+  toast('ok', `Cambios aplicados en ${all ? 'los canales de ' + f.inst.name : c.name}.${closedNote(closed)}`);
 }
 function saveMonForm(id) {
   const m = monById(id);
@@ -11147,9 +11198,9 @@ function faderHTML(key, db, label) {
 const isSolo = c => !!((UI.solo && UI.solo.includes(c)) || (UI.listenWait && UI.listenWait.mode === 'solo' && UI.listenWait.target.includes(c)));
 const isListening = (mode, target) => [UI.listen, UI.listenWait].some(L => L && L.mode === mode && L.target === target);
 function stripHTML(c) {
-  const ch = S.ch[c], src = srcByCh(c), sel = UI.selCh === c;
+  const ch = S.ch[c], src = srcByCh(c), sel = UI.selCh === c, sk = scribCol(src && src.cfg);
   const solo = src ? `<button class="solo" id="solo-${c}" data-act="solo" data-arg="${c}" aria-pressed="${isSolo(c)}" aria-label="Solo del canal ${c}">SOLO</button>` : '<span class="solo ph" aria-hidden="true">SOLO</span>';
-  return `<div class="strip${sel ? ' sel' : ''}${src ? '' : ' empty'}"><span class="cnum mono">${isAux(c) ? 'A' + auxN(c) : String(c).padStart(2, '0')}</span><button class="scrib" id="scrib-${c}" data-act="selch" data-arg="${c}" aria-pressed="${sel}" aria-label="${chTxt(c)}: ${src ? esc(src.name) : (auxN(c) > AUX_IN ? 'reproductor USB' : 'sin asignar')}">${src ? esc(src.short) : (auxN(c) > AUX_IN ? 'USB' : '—')}</button><span class="p48${ch.phantom ? ' on' : ''}">${isAux(c) ? (src && src.conn === 'rca' ? 'RCA' : 'TRS') : '48V'}</span><div class="mf"><div class="meter" data-meter="ch:${c}"><i></i><b></b></div>${faderHTML('ch:' + c, ch.fader, 'Fader del canal ' + c)}</div><span class="fdb mono" data-ro="fader:ch:${c}">${fmtDb(ch.fader)}</span>${solo}<button class="mute" id="mute-${c}" data-act="toggle" data-arg="mute:${c}" aria-pressed="${ch.mute}" aria-label="Mute del canal ${c}">MUTE</button></div>`;
+  return `<div class="strip${sel ? ' sel' : ''}${src ? '' : ' empty'}"><span class="cnum mono">${isAux(c) ? 'A' + auxN(c) : String(c).padStart(2, '0')}</span><button class="scrib${sk.cls}"${sk.sty} id="scrib-${c}" data-act="selch" data-arg="${c}" aria-pressed="${sel}" aria-label="${chTxt(c)}: ${src ? esc(src.name) : (auxN(c) > AUX_IN ? 'reproductor USB' : 'sin asignar')}">${src ? esc(src.short) : (auxN(c) > AUX_IN ? 'USB' : '—')}</button><span class="p48${ch.phantom ? ' on' : ''}">${isAux(c) ? (src && src.conn === 'rca' ? 'RCA' : 'TRS') : '48V'}</span><div class="mf"><div class="meter" data-meter="ch:${c}"><i></i><b></b></div>${faderHTML('ch:' + c, ch.fader, 'Fader del canal ' + c)}</div><span class="fdb mono" data-ro="fader:ch:${c}">${fmtDb(ch.fader)}</span>${solo}<button class="mute" id="mute-${c}" data-act="toggle" data-arg="mute:${c}" aria-pressed="${ch.mute}" aria-label="Mute del canal ${c}">MUTE</button></div>`;
 }
 function rangeCtl(id, ctl, label, min, max, step, value, ro, text, dis) {
   return `<div class="ctl"><label for="${id}">${label}</label><input class="rng" type="range" id="${id}" data-ctl="${ctl}" min="${min}" max="${max}" step="${step}" value="${value}"${dis ? ' disabled' : ''}><output class="mono" data-ro="${ro}">${text}</output></div>`;
