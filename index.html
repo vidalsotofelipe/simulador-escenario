@@ -1212,6 +1212,17 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
 .mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
 .mr-link { word-break: break-all; font-size: 12.5px; }
+/* Arrastrar canales en la grilla del rider */
+.cgrid .cslot[data-act="r-editch"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+body.cs-dragging { -webkit-user-select: none; user-select: none; }
+body.cs-dragging, body.cs-dragging * { cursor: grabbing !important; }
+.cslot.dragsrc { opacity: .45; }
+.cslot.drop-ok { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.cslot.drop-bad { background: var(--bad-bg); box-shadow: inset 0 0 0 2px var(--bad); }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 13.5px; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); }
+.drag-ghost b { font-size: 14.5px; }
+.drag-ghost.ok span { color: #a6e8bd; }
+.drag-ghost.bad span { color: #ffb8ad; }
 /* Mover un instrumento de canal */
 .mv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .mv-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
@@ -5879,7 +5890,7 @@ function chRow(c, s) {
 function chanGrid() {
   const by = {}, bw = blockWhere(CFG);
   SOURCES.forEach(x => { by[x.ch] = x; });
-  let h = `<section class="rsec" aria-labelledby="rs-ch"><div class="rsec-h"><h2 id="rs-ch">Canales</h2><span class="note">${SOURCES.length} de 32 en uso · tocá uno sin asignar para agregar algo ahí</span></div><div class="cgrid">`;
+  let h = `<section class="rsec" aria-labelledby="rs-ch"><div class="rsec-h"><h2 id="rs-ch">Canales</h2><span class="note">${SOURCES.length} de 32 en uso · tocá uno sin asignar para agregar algo ahí · para mover uno, mantenelo apretado y arrastralo</span></div><div class="cgrid">`;
   for (let k = 0; k < 4; k++) {
     const w = bw[k];
     h += `<div class="cblk"><div class="cblk-h"><b class="mono">${blockRange(k)}</b><span>${w === 'dl32' ? 'DL32 · escenario' : w === 'local' ? 'M32 · cabina' : 'Sin uso'}</span>${w ? `<button class="linkbtn" id="blk-side-${k}" data-act="r-blockside" data-arg="${k}" aria-label="Pasar el bloque ${blockRange(k)} a ${w === 'local' ? 'la DL32 (escenario)' : 'la M32 (cabina)'}">Cambiar</button>` : ''}</div><ol>`;
@@ -6178,22 +6189,127 @@ const MOVE_ACT = {
   'r-moveinst'(id) { const inst = instById(id); if (inst) openSheet({ type: 'moveinst', id }); },
   'r-movego'(id) {
     const inst = instById(id), o = UI.sheet;
-    if (!inst || !o || o.type !== 'moveinst') return;
-    const p = planMove(inst, o.to);
-    if (!p.ok) return;
-    for (const [c, n] of p.next) c.n = n;
-    const others = uniq(p.changes.filter(x => x.i && x.i !== inst).map(x => x.i.name));
-    UI.sheet = null; UI.flash = inst.id;
-    const closed = cfgChanged(true);
-    toast('ok', `${inst.name} quedó en el ${moveRange(inst)}.${others.length ? ` Se corrieron: ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` y ${others.length - 5} más` : ''}.` : ''}${closedNote(closed)}`);
+    if (inst && o && o.type === 'moveinst') applyMove(inst, o.to);
   }
 };
+function applyMove(inst, t) {
+  const p = planMove(inst, t);
+  if (!p.ok) return false;
+  for (const [c, n] of p.next) c.n = n;
+  const others = uniq(p.changes.filter(x => x.i && x.i !== inst).map(x => x.i.name));
+  UI.sheet = null; UI.flash = inst.id;
+  const closed = cfgChanged(true);
+  toast('ok', `${inst.name} quedó en el ${moveRange(inst)}.${others.length ? ` Se corrieron: ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` y ${others.length - 5} más` : ''}.` : ''}${closedNote(closed)}`);
+  return true;
+}
 document.addEventListener('change', e => {
   const t = e.target;
   if (!t || t.id !== 'mv-to' || !UI.sheet || UI.sheet.type !== 'moveinst') return;
   UI.sheet.to = parseInt(t.value, 10);
   renderSheet(); refocus('mv-to');
 });
+// ---------------- Arrastrar canales en la grilla del rider ----------------
+// Con el mouse: apretar y arrastrar. En el celular: mantener apretado un momento y arrastrar.
+// Se mueve el instrumento entero (con todos sus canales), igual que con «Mover».
+const CSD = { armed: false, on: false, pid: null, touch: false, timer: 0, raf: 0, inst: null, k: 0, off: 0, x0: 0, y0: 0, x: 0, y: 0, t: null, plan: null, ghost: null, until: 0 };
+function csSlotN(el) {
+  const b = el && el.closest && el.closest('.cslot');
+  if (!b || !b.id || !b.closest('.cgrid')) return null;
+  const n = parseInt(b.id.slice(3), 10);
+  return n >= 1 && n <= 32 ? n : null;
+}
+function csMarks(nums, cls) { for (const n of nums) { const el = document.getElementById('cs-' + n); if (el) el.classList.add(cls); } }
+function csUnmark(all) {
+  document.querySelectorAll(all ? '.cgrid .cslot.drop-ok, .cgrid .cslot.drop-bad, .cgrid .cslot.dragsrc' : '.cgrid .cslot.drop-ok, .cgrid .cslot.drop-bad')
+    .forEach(el => { el.classList.remove('drop-ok', 'drop-bad'); if (all) el.classList.remove('dragsrc'); });
+}
+function csDragReset() {
+  clearTimeout(CSD.timer); cancelAnimationFrame(CSD.raf);
+  if (CSD.ghost) CSD.ghost.remove();
+  csUnmark(true);
+  document.body.classList.remove('cs-dragging');
+  Object.assign(CSD, { armed: false, on: false, pid: null, inst: null, t: null, plan: null, ghost: null, timer: 0, raf: 0 });
+}
+function csDragStart() {
+  clearTimeout(CSD.timer);
+  if (!CSD.armed || CSD.on || !CSD.inst) return;
+  CSD.on = true;
+  try { if (CSD.touch && navigator.vibrate) navigator.vibrate(15); } catch (e) { /* sin vibración */ }
+  try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nada */ }
+  document.body.classList.add('cs-dragging');
+  const g = document.createElement('div');
+  g.className = 'drag-ghost'; g.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(g);
+  CSD.ghost = g;
+  csMarks(CSD.inst.ch.map(c => c.n), 'dragsrc');
+  csDragOver();
+  CSD.raf = requestAnimationFrame(csDragScroll);
+}
+function csDragOver() {
+  const g = CSD.ghost;
+  if (!g || !CSD.inst) return;
+  const gx = CSD.touch ? CSD.x - 40 : CSD.x + 16, gy = CSD.touch ? CSD.y - 84 : CSD.y + 16;
+  g.style.transform = `translate(${Math.max(4, Math.round(gx))}px, ${Math.max(4, Math.round(gy))}px)`;
+  csUnmark(false);
+  const n = csSlotN(document.elementFromPoint(CSD.x, CSD.y)), name = `<b>${esc(CSD.inst.name)}</b>`;
+  if (!n) { CSD.t = null; CSD.plan = null; g.className = 'drag-ghost'; g.innerHTML = name + '<span>Soltalo sobre un canal</span>'; return; }
+  const t = clamp(n - CSD.off, 1, 33 - CSD.k), p = planMove(CSD.inst, t);
+  CSD.t = t; CSD.plan = p;
+  csMarks(range(t, t + CSD.k - 1), p.ok || p.same ? 'drop-ok' : 'drop-bad');
+  const others = p.ok ? p.changes.filter(x => x.i !== CSD.inst).length : 0;
+  g.className = 'drag-ghost' + (p.ok ? ' ok' : p.same ? '' : ' bad');
+  g.innerHTML = name + `<span>${p.ok ? `→ canal ${t}${CSD.k > 1 ? '–' + (t + CSD.k - 1) : ''}${others ? ` · se ${others === 1 ? 'corre 1 canal' : `corren ${others} canales`}` : ''}` : p.same ? 'Queda donde está' : esc('No se puede: ' + p.why)}</span>`;
+}
+function csDragScroll() {
+  if (!CSD.on) return;
+  const top = 80, bot = 110, h = window.innerHeight;
+  let dy = 0;
+  if (CSD.y < top) dy = -Math.ceil((top - CSD.y) / 6);
+  else if (CSD.y > h - bot) dy = Math.ceil((CSD.y - (h - bot)) / 6);
+  if (dy) { window.scrollBy(0, dy); csDragOver(); }
+  CSD.raf = requestAnimationFrame(csDragScroll);
+}
+function csDragEnd(drop) {
+  const was = CSD.on, inst = CSD.inst, t = CSD.t, p = CSD.plan;
+  csDragReset();
+  if (!was) return;
+  CSD.until = Date.now() + 350;
+  if (!drop || !inst || t == null || !p) return;
+  if (p.ok) applyMove(inst, t);
+  else if (!p.same) toast('warn', `No se puede llevar ${inst.name} al canal ${t}: ${p.why}.`);
+}
+document.addEventListener('pointerdown', e => {
+  if (e.button > 0 || CSD.armed) return;
+  const b = e.target.closest && e.target.closest('.cgrid .cslot[data-act="r-editch"]');
+  const n = b ? csSlotN(b) : null, s = n ? srcByCh(n) : null;
+  if (!s || s.where === 'aux') return;
+  const mine = s.inst.ch.filter(c => c.n && c.n <= 32).sort((a, z) => a.n - z.n);
+  Object.assign(CSD, { armed: true, on: false, pid: e.pointerId, touch: e.pointerType !== 'mouse', inst: s.inst, k: mine.length, off: Math.max(0, mine.findIndex(c => c.n === n)), x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
+  if (CSD.touch) CSD.timer = setTimeout(csDragStart, 320);
+});
+document.addEventListener('pointermove', e => {
+  if (!CSD.armed || e.pointerId !== CSD.pid) return;
+  CSD.x = e.clientX; CSD.y = e.clientY;
+  if (!CSD.on) {
+    const moved = Math.hypot(e.clientX - CSD.x0, e.clientY - CSD.y0);
+    if (CSD.touch) { if (moved > 10) csDragReset(); return; } // estaba desplazando la página
+    if (moved < 6) return;
+    csDragStart();
+    return;
+  }
+  csDragOver();
+});
+document.addEventListener('pointerup', e => { if (CSD.armed && e.pointerId === CSD.pid) csDragEnd(true); });
+document.addEventListener('pointercancel', e => { if (CSD.armed && e.pointerId === CSD.pid) csDragEnd(false); });
+document.addEventListener('keydown', e => { if (CSD.on && e.key === 'Escape') csDragEnd(false); });
+document.addEventListener('touchmove', e => { if (CSD.on) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { if (CSD.armed) e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (CSD.armed) e.preventDefault(); });
+// El clic que llega al soltar no abre el editor del canal
+window.addEventListener('click', e => {
+  if (CSD.until && Date.now() < CSD.until) { e.preventDefault(); e.stopPropagation(); }
+  CSD.until = 0;
+}, true);
 // Vista previa del color mientras se edita el canal
 function ecPreview() {
   const pv = document.getElementById('ec-scprev');
