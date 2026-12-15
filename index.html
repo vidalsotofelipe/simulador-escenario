@@ -1222,6 +1222,36 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .snk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 12px; }
 .fld label.snk-ln, .snk-ln { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font: inherit; color: var(--ink); }
 .fld label.snk-ln .mono, .snk-ln .mono { font-weight: 600; font-size: 13.5px; }
+/* Traer de la M32 */
+.colchip { display: inline-block; padding: 2px 8px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; font-size: 13.5px; }
+.colchip.col { background: var(--sc); color: #121513; border-color: transparent; }
+.colchip.col.inv { background: #0b0d0c; color: var(--sc); }
+/* Modo armado */
+.arm-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.arm-prog { flex: 1 1 200px; display: grid; gap: 6px; font-size: 15px; }
+.arm-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--line); }
+.arm-bar i { display: block; height: 100%; background: var(--ok); }
+.arm-filt { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.arm-filt button { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13.5px; cursor: pointer; }
+.arm-filt button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.arm-filt .snk-sw { margin-right: 6px; }
+.arm-g { margin: 14px 0 4px; }
+.arm-h { display: flex; align-items: center; gap: 4px; font-size: 17px; margin: 0 0 6px; }
+.arm-h .note { margin: 0 0 0 auto; font-weight: 400; }
+.arm-row { display: grid; grid-template-columns: 26px 64px minmax(0, 1fr); align-items: center; gap: 8px; padding: 11px 12px; margin-bottom: 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; text-transform: none; letter-spacing: 0; font: inherit; color: var(--ink); }
+.arm-row input { width: 22px; height: 22px; margin: 0; accent-color: var(--ok); }
+.arm-row.on { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.arm-row.on .arm-b b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.arm-a { font-weight: 600; font-size: 13.5px; }
+.arm-b { display: grid; gap: 2px; min-width: 0; }
+.arm-b b { font-size: 15.5px; overflow-wrap: anywhere; }
+.arm-b small { font-size: 12.5px; color: var(--ink-2); }
+/* Historial */
+.lrow.hist { display: block; }
+.lrow.hist summary { cursor: pointer; display: grid; gap: 2px; list-style: none; }
+.lrow.hist summary::-webkit-details-marker { display: none; }
+.lrow.hist summary span { font-size: 13.5px; color: var(--ink-2); }
+.lrow.hist .hl { margin: 8px 0 4px; }
 /* Arrastrar canales en la grilla del rider */
 .cgrid .cslot[data-act="r-editch"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body.cs-dragging { -webkit-user-select: none; user-select: none; }
@@ -6025,7 +6055,8 @@ function renderRider() {
   let h = `<div class="hero sm"><span class="eyebrow">Tu escenario</span><h1>Rider técnico</h1><p>${SOURCES.length === 1 ? '1 canal' : SOURCES.length + ' canales'} · ${NB === 1 ? '1 mezcla' : NB + ' mezclas'}${unplaced ? ` · ${unplaced} sin ubicar` : ''}. Cada canal tiene su número fijo, como en el rider. Agregá o sacá instrumentos, editá cada canal y después ubicalos en el escenario.</p></div>`;
   h += mrBar();
   if (!ORIGIN_SEEN) h += `<div class="origin" role="note"><p><b>Del rider de la iglesia (rider jjlast):</b> los números y nombres de los canales y de las mezclas.</p><p><b>Del archivo de conexiones del templo:</b> el sistema de sala. La DL32 manda Master L y R al procesador AC26N, que alimenta los grupos de parlantes C a H. Cada dato lleva su estado: confirmado, deducido, provisional o pendiente.</p><p><b>Sugerido por el simulador:</b> qué equipo usa cada canal, si entra en el escenario o en la cabina, el tipo de cada mezcla y lo que pide, y dónde está cada cosa en el plano. Revisalo y cambialo con lo real. La forma y las medidas del escenario no están en ningún archivo: las cargás vos.</p><button class="btn sm" id="origin-ok" data-act="r-originok">Entendido</button></div>`;
-  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-snakes" data-act="sheet" data-arg="snakes">Mangueras y bocas${snakeList().length ? ` · ${snakeList().length}` : ''}</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF o Excel</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
+  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-snakes" data-act="sheet" data-arg="snakes">Mangueras y bocas${snakeList().length ? ` · ${snakeList().length}` : ''}</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-arm" data-act="sheet" data-arg="armado">Armado</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF o Excel</button><button class="btn" id="r-m32" data-act="m32pick">Traer de la M32</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
+  h += '<input type="file" id="m32-file" accept=".scn,.txt,text/plain" hidden>';
   h += chanGrid();
   h += `<section class="rsec" aria-labelledby="rs-st"><div class="rsec-h"><h2 id="rs-st">Escenario</h2><span class="note">${st.length ? `Entran en la DL32 · canales ${rangesText(st.map(x => x.ch))}` : 'Entran en la DL32'}</span></div>`;
   h += stage.length ? stage.map(i => instCard(i)).join('') : '<p class="note empty">No hay instrumentos en el escenario. Tocá «Agregar instrumento».</p>';
@@ -7197,6 +7228,7 @@ const PERSIST_ACT = {
     UI.saving = true; renderSaveBar();
     try {
       saveDraftNow();
+      await Promise.race([histRecord(CFG), new Promise(r => setTimeout(r, 6000))]);
       await art.publish(buildPage(CFG));
       toast('ok', 'Guardado para el equipo. La página se recarga con tu versión.');
     } catch (e) {
@@ -7289,7 +7321,7 @@ function mrSwitch(id) {
 function mrBar() {
   const e = mrActive();
   const sub = e ? 'De Mis riders · se guarda solo en este navegador' : (UI.draft ? 'Tus cambios se guardan solo en este navegador' : 'El que ve todo el equipo');
-  return `<div class="mr-bar"><div class="mr-t"><span class="eyebrow">Rider abierto</span><b>${esc(e ? e.name : 'Rider del equipo')}</b><span>${esc(sub)}</span></div><button class="btn" id="r-mine" data-act="sheet" data-arg="myriders">Mis riders${MR.list.length ? ' · ' + MR.list.length : ''}</button></div>`;
+  return `<div class="mr-bar"><div class="mr-t"><span class="eyebrow">Rider abierto</span><b>${esc(e ? e.name : 'Rider del equipo')}</b><span>${esc(sub)}</span></div><span class="acts"><button class="btn" id="r-mine" data-act="sheet" data-arg="myriders">Mis riders${MR.list.length ? ' · ' + MR.list.length : ''}</button>${TEAM.db ? '<button class="btn" id="r-hist" data-act="sheet" data-arg="history">Historial</button>' : ''}</span></div>`;
 }
 
 // ---------- Link y archivo ----------
@@ -7696,7 +7728,7 @@ const SCN_EQ = { LCut: null, LShv: 'LShv', PEQ: 'PEQ', VEQ: 'PEQ', HShv: 'HShv',
 const SCN_FX = { HALL: 'hall', AMBI: 'room', RPLT: 'plate', ROOM: 'room', CHAM: 'room', PLAT: 'plate', VREV: 'plate', VRM: 'room', DLY: 'delay', '3TAP': 'delay', '4TAP': 'delay', CRS: 'chorus' };
 function parseScn(text) {
   const base = sceneSnap(makeHealthy()), d = JSON.parse(JSON.stringify(base));
-  const notes = new Set(), names = {}, seen = { ch: new Set(), ha: 0, sends: 0, fx: 0, routing: false, outs: 0, bus: 0 };
+  const notes = new Set(), names = {}, colors = {}, seen = { ch: new Set(), ha: 0, sends: 0, fx: 0, routing: false, outs: 0, bus: 0 };
   const ha = {}, blk = [null, null, null, null];
   const num = t => { if (t === undefined) return undefined; if (/^-?(oo|inf)$/i.test(t)) return null; const v = parseFloat(t); return isFinite(v) ? v : undefined; };
   const unq = t => (t && t[0] === '"' ? t.slice(1, -1) : t || '');
@@ -7715,7 +7747,7 @@ function parseScn(text) {
       if ((m[1] === 'ch' && (n < 1 || n > 32)) || (m[1] === 'auxin' && (n < 1 || n > 8))) continue;
       const x = d.ch[c];
       seen.ch.add(c);
-      if (sub === 'config') names[c] = unq(a[0]);
+      if (sub === 'config') { names[c] = unq(a[0]); const col = scnColor(a[2]); if (col) colors[c] = col; }
       else if (sub === 'preamp') {
         if (m[1] === 'auxin') { const t = num(a[0]); if (t !== undefined && t !== null) x.g = Math.round(clamp(t, -18, 18) * 10) / 10; x.ph = a[1] === 'ON' ? 1 : 0; }
         else { x.ph = a[1] === 'ON' ? 1 : 0; const f = num(a[4]); x.lc = [a[2] === 'ON' ? 1 : 0, f ? Math.round(clamp(f, 20, 400)) : x.lc[1]]; const t = num(a[0]); if (t) notes.add('El trim digital de los canales (además de la ganancia del preamplificador) no se simula.'); }
@@ -7811,7 +7843,7 @@ function parseScn(text) {
     }
   }
   notes.add('Los parámetros de cada efecto, los DCA, los grupos de mute, las matrices y los inserts no se importan.');
-  return { name: sceneName, data: d, names, seen: { ch: seen.ch.size, ha: seen.ha, sends: seen.sends, fx: seen.fx, routing: seen.routing, outs: seen.outs, bus: seen.bus }, notes: Array.from(notes) };
+  return { name: sceneName, data: d, names, colors, seen: { ch: seen.ch.size, ha: seen.ha, sends: seen.sends, fx: seen.fx, routing: seen.routing, outs: seen.outs, bus: seen.bus }, notes: Array.from(notes) };
 }
 
 // ---------------- hojas ----------------
@@ -7878,6 +7910,8 @@ const SCENE_SHEETS = {
       h += '<label class="chk"><input type="checkbox" id="imp-names"><span>Usar los nombres de la consola en el rider (solo en los canales que ya están en el rider)</span></label>';
       h += '<p class="note">Los canales que están en la consola y no en el rider no se agregan solos: si hacen falta, agregalos en el rider.</p>';
     }
+    const colDiffs = m32Diffs({ names: {}, colors: r.colors || {} }).length;
+    if (colDiffs) h += `<label class="chk"><input type="checkbox" id="imp-colors"><span>Usar los colores de la consola en el rider (${colDiffs} ${colDiffs === 1 ? 'canal' : 'canales'})</span></label>`;
     h += `<div class="acts"><button class="btn primary" id="imp-save" data-act="scnimpsave" data-arg="load"${sceneBlock() || (CFG.scenes || []).length >= MAX_SCENES ? ' disabled' : ''}>Guardar y cargar</button><button class="btn" id="imp-only" data-act="scnimpsave" data-arg=""${(CFG.scenes || []).length >= MAX_SCENES ? ' disabled' : ''}>Solo guardar</button><button class="btn ghost" data-act="sheet" data-arg="scenes">Cancelar</button></div>`;
     if ((CFG.scenes || []).length >= MAX_SCENES) h += `<p class="note">Entran hasta ${MAX_SCENES} escenas: borrá una para importar esta.</p>`;
     return h;
@@ -7949,6 +7983,8 @@ const SCENE_ACT = {
     const nm = document.getElementById('imp-name'), useNames = document.getElementById('imp-names');
     let renamed = 0;
     if (useNames && useNames.checked) for (const s of SOURCES) { const cn = (r.names[s.ch] || '').trim(); if (cn && cn !== s.cfg.name) { s.cfg.name = cn.slice(0, 40); renamed++; } }
+    const useCols = document.getElementById('imp-colors');
+    if (useCols && useCols.checked) for (const x of m32Diffs({ names: {}, colors: r.colors || {} })) { x.s.cfg.color = x.col.color || undefined; x.s.cfg.inv = x.col.inv || undefined; renamed++; }
     const sc = storeScene(nm ? nm.value : r.name, r.data, 'm32', r.file);
     UI.scnImp = null;
     if (renamed) cfgChanged(true);
@@ -8082,7 +8118,7 @@ const SNAKE_SHEETS = {
     const P = snakePatch(), list = snakeList();
     let h = head('Mangueras y bocas de piso', 'Escenario');
     h += '<p class="info">Cada manguera o boca tiene su color, entradas y salidas. Los canales del escenario y los monitores se conectan solos a la más cercana que tenga lugar; en cada canal o monitor lo podés cambiar. La manguera lleva todo junto hasta la DL32.</p>';
-    h += '<div class="acts"><button class="btn primary" id="snk-add" data-act="fixadd" data-arg="manguera">+ Manguera</button><button class="btn" id="snk-addbox" data-act="fixadd" data-arg="cajapiso">+ Boca de piso</button></div>';
+    h += '<div class="acts"><button class="btn primary" id="snk-add" data-act="fixadd" data-arg="manguera">+ Manguera</button><button class="btn" id="snk-addbox" data-act="fixadd" data-arg="cajapiso">+ Boca de piso</button><button class="btn" id="snk-arm" data-act="sheet" data-arg="armado">Modo armado</button><button class="btn" id="snk-lbl" data-act="sheet" data-arg="labels">Etiquetas</button></div>';
     if (!list.length) h += '<p class="note empty">Todavía no hay mangueras. Agregá una: aparece en el medio del escenario y la arrastrás hasta su lugar.</p>';
     else {
       h += '<div class="rows">' + P.list.map(sn => {
@@ -8284,6 +8320,7 @@ async function initTeam(cl) {
   } catch (e) { TEAM.db = null; }
   TEAM.ready = true;
   cloudInit();
+  if (UI.view === 'rider') renderRider();
   if (UI.view === 'inicio') renderHome();
   if (UI.sheet && ['checklist', 'teamlog'].includes(UI.sheet.type)) { teamSubscribe(); renderSheet(); }
   if (UI.sheet && ['crew', 'incidents', 'survey'].includes(UI.sheet.type)) { crewSubscribe(); renderSheet(); fillNames(); }
@@ -12457,7 +12494,329 @@ const BASE_SHEETS = {
     return h;
   }
 };
-const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS, MOVE_SHEETS, SNAKE_SHEETS);
+// =====================================================================
+// Traer nombres y colores desde una escena de la M32
+// =====================================================================
+const SCN_COLOR_CODES = { OFF: '', RD: 'rd', GN: 'gn', YE: 'ye', BL: 'bl', MG: 'mg', CY: 'cy', WH: 'wh' };
+const SCN_COLOR_NUM = ['', 'rd', 'gn', 'ye', 'bl', 'mg', 'cy', 'wh'];
+// El color de /ch/NN/config: «RD», «GNi» (invertido) o un número de 0 a 15
+function scnColor(t) {
+  if (t === undefined || t === null) return null;
+  t = String(t).trim();
+  if (/^\d{1,2}$/.test(t)) { const n = +t; if (n > 15) return null; const k = SCN_COLOR_NUM[n % 8]; return { color: k, inv: !!(k && n >= 8) }; }
+  const m = t.match(/^(OFF|RD|GN|YE|BL|MG|CY|WH)(i?)$/);
+  if (!m) return null;
+  const k = SCN_COLOR_CODES[m[1]];
+  return { color: k, inv: !!(k && m[2]) };
+}
+const colChip = (name, c) => { const k = scribCol(c); return `<span class="colchip${k.cls}"${k.sty}>${esc(name)}</span>`; };
+function m32Diffs(r) {
+  const rows = [];
+  for (const s of SOURCES) {
+    const cn = (r.names[s.ch] || '').trim(), col = r.colors[s.ch];
+    const nameDiff = !!cn && cn !== s.cfg.name;
+    const colDiff = !!col && (col.color !== chColor(s.cfg.color) || !!col.inv !== !!(chColor(s.cfg.color) && s.cfg.inv));
+    if (nameDiff || colDiff) rows.push({ s, cn, col, nameDiff, colDiff });
+  }
+  return rows;
+}
+async function onM32File(file) {
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { toast('bad', 'El archivo es demasiado grande para ser una escena de la M32.'); return; }
+  let text = '';
+  try { text = await file.text(); } catch (e) { toast('bad', 'No se pudo leer el archivo.'); return; }
+  const r = parseScn(text);
+  if (!r) { toast('bad', 'No parece una escena de la M32: no tiene líneas como «/ch/01/config».'); return; }
+  UI.m32Imp = { file: file.name.slice(0, 80), names: r.names || {}, colors: r.colors || {} };
+  openSheet({ type: 'm32names' });
+}
+
+// =====================================================================
+// Modo armado: qué se enchufa en cada línea, con tildes del día
+// =====================================================================
+const ARM_KEY = 'simesc.armado.v1';
+let ARM = { day: '', done: {} };
+(function armLoad() {
+  try { const o = JSON.parse(localStorage.getItem(ARM_KEY) || 'null'); if (o && o.day === todayStr() && o.done && typeof o.done === 'object') ARM = { day: o.day, done: o.done }; } catch (e) { /* almacenamiento no disponible */ }
+})();
+function armSave() { ARM.day = todayStr(); try { localStorage.setItem(ARM_KEY, JSON.stringify(ARM)); } catch (e) { /* almacenamiento no disponible */ } }
+function armWhat(s) {
+  const t = TIPOS[s.cfg.type];
+  return [t ? t.label : '', s.cfg.model, s.cfg.stand ? STANDS[s.cfg.stand] : '', s.needsPhantom ? '+48V' : ''].filter(Boolean).join(' · ');
+}
+function armGroups() {
+  if (ARM.day && ARM.day !== todayStr()) ARM = { day: todayStr(), done: {} };
+  const P = snakePatch(), groups = [], wired = ['piso', 'inear'];
+  for (const sn of P.list) {
+    const f = sn.f, items = [];
+    if (sn.ins.length || sn.outs.length) items.push({ key: 'snk:' + f.id, a: 'DL32', b: `${f.name} a la DL32`, c: [sn.ins.length ? 'entradas ' + rangesText(sn.ins.map(s => s.input)) : '', sn.outs.length ? 'salidas ' + rangesText(sn.outs.map(b => b.n)) : ''].filter(Boolean).join(' · ') });
+    sn.inL.forEach((s, k) => { if (s) items.push({ key: 'in:' + s.id, a: `In ${k + 1}`, b: `${s.ch} · ${s.name}`, c: armWhat(s) + (s.inst.pos ? '' : ' · sin ubicar') }); });
+    sn.outL.forEach((b, k) => { if (b) items.push({ key: 'out:' + b.id, a: `Out ${k + 1}`, b: `M${b.n} · ${b.label}`, c: MON_KIND_SHORT[b.kind] }); });
+    if (items.length) groups.push({ id: f.id, title: f.name, f, items });
+  }
+  const dIn = DL_SOURCES.filter(s => !s.tx && !P.src.has(s.id)), dOut = BUSES.filter(b => wired.includes(b.kind) && !P.bus.has(b.id));
+  if (dIn.length || dOut.length) groups.push({ id: 'dl32', title: 'Directo a la DL32', items: dIn.map(s => ({ key: 'in:' + s.id, a: `In ${s.input}`, b: `${s.ch} · ${s.name}`, c: armWhat(s) + (s.inst.pos ? '' : ' · sin ubicar') })).concat(dOut.map(b => ({ key: 'out:' + b.id, a: `Out ${b.n}`, b: `M${b.n} · ${b.label}`, c: MON_KIND_SHORT[b.kind] }))) });
+  const wl = DL_SOURCES.filter(s => s.tx), bd = BUSES.filter(b => b.kind === 'body');
+  if (wl.length || bd.length) groups.push({ id: 'inal', title: 'Inalámbricos', items: wl.map(s => ({ key: 'tx:' + s.id, a: `In ${s.input}`, b: `${s.ch} · ${s.name}`, c: 'Encender, pilas y probar la señal' })).concat(bd.map(b => ({ key: 'body:' + b.id, a: `M${b.n}`, b: `Body · ${b.label}`, c: 'Encender, pilas y probar' }))) });
+  const cab = SOURCES.filter(s => s.where !== 'dl32');
+  if (cab.length) groups.push({ id: 'cabina', title: 'En la cabina (M32)', items: cab.map(s => ({ key: 'in:' + s.id, a: s.where === 'aux' ? `Aux ${s.input}` : `In ${s.input}`, b: `${s.ch > 32 ? 'A' + (s.ch - AUX0) : s.ch} · ${s.name}`, c: armWhat(s) })) });
+  return groups;
+}
+
+// =====================================================================
+// Etiquetas para imprimir: una por línea, con el color de la cinta
+// =====================================================================
+function labelItems(o) {
+  const P = snakePatch(), out = [], wired = ['piso', 'inear'];
+  for (const sn of P.list) {
+    const f = sn.f, cn = snkColor(f)[0].toUpperCase(), hex = snkHex(f);
+    if (o.ins) sn.inL.forEach((s, k) => { if (s) out.push({ hex, top: `${cn} ${k + 1}`, mid: s.name, bot: `Canal ${s.ch} · DL32 entrada ${s.input}` }); });
+    if (o.outs) sn.outL.forEach((b, k) => { if (b) out.push({ hex, top: `${cn} OUT ${k + 1}`, mid: `M${b.n} ${b.label}`, bot: `DL32 salida ${b.n}` }); });
+  }
+  if (o.direct) {
+    if (o.ins) for (const s of DL_SOURCES) if (!s.tx && !P.src.has(s.id)) out.push({ hex: null, top: `DL32 ${s.input}`, mid: s.name, bot: `Canal ${s.ch} · directo` });
+    if (o.outs) for (const b of BUSES) if (wired.includes(b.kind) && !P.bus.has(b.id)) out.push({ hex: null, top: `DL32 OUT ${b.n}`, mid: `M${b.n} ${b.label}`, bot: 'Directo' });
+  }
+  return o.two ? out.flatMap(x => [x, Object.assign({}, x, { end: true })]) : out;
+}
+const LBL_COLS = 3, LBL_ROWS = 9;
+async function buildLabelsPdf(o) {
+  try { await loadPdfLibs(); } catch (e) { throw new Error('libs'); }
+  const J = window.jspdf && window.jspdf.jsPDF;
+  if (!J) throw new Error('libs');
+  const doc = new J({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  const items = labelItems(o), W = 210, H = 297, mx = 10, my = 12, gap = 3;
+  const lw = (W - 2 * mx - gap * (LBL_COLS - 1)) / LBL_COLS, lh = (H - 2 * my - 8 - gap * (LBL_ROWS - 1)) / LBL_ROWS, band = 10;
+  const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  doc.setProperties({ title: 'Etiquetas de mangueras', creator: 'Simulador de Escenario' });
+  items.forEach((it, i) => {
+    const per = LBL_COLS * LBL_ROWS, k = i % per;
+    if (k === 0 && i > 0) doc.addPage();
+    const x = mx + (k % LBL_COLS) * (lw + gap), y = my + Math.floor(k / LBL_COLS) * (lh + gap);
+    if (it.hex) {
+      doc.setFillColor(...rgb(it.hex)); doc.rect(x, y, band, lh, 'F');
+      const [r, g, b] = rgb(it.hex);
+      if (r * 0.299 + g * 0.587 + b * 0.114 > 200) { doc.setDrawColor(120, 120, 120); doc.setLineWidth(0.2); doc.rect(x, y, band, lh); }
+    } else { doc.setFillColor(225, 228, 232); doc.rect(x, y, band, lh, 'F'); }
+    doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.2);
+    if (doc.setLineDashPattern) doc.setLineDashPattern([1, 1], 0);
+    doc.rect(x, y, lw, lh);
+    if (doc.setLineDashPattern) doc.setLineDashPattern([], 0);
+    const tx = x + band + 2.5, tw = lw - band - 4.5;
+    doc.setTextColor(22, 25, 29); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+    doc.text(doc.splitTextToSize(pdfSafe(it.top), tw)[0], tx, y + 8.5);
+    doc.setFontSize(11);
+    doc.text(doc.splitTextToSize(pdfSafe(it.mid), tw)[0] || '', tx, y + 15.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(91, 99, 109);
+    doc.text(doc.splitTextToSize(pdfSafe(it.bot), tw)[0] || '', tx, y + lh - 3.5);
+    if (o.two) { doc.setFont('helvetica', 'bold'); doc.setFontSize(6.4); doc.setTextColor(125, 131, 139); doc.text(it.end ? 'LADO DL32' : 'LADO ESCENARIO', x + lw - 2, y + 4, { align: 'right' }); }
+  });
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(125, 131, 139);
+    doc.text(pdfSafe(`Etiquetas de mangueras · ${(CFG.doc.title || '').trim()} · Hoja ${i} de ${n}`), mx, H - 6);
+    doc.text('Cortá por la línea punteada', W - mx, H - 6, { align: 'right' });
+  }
+  return doc.output('blob');
+}
+
+// =====================================================================
+// Historial del rider del equipo (cada «Guardar para el equipo»)
+// =====================================================================
+const HIST = { list: null, busy: false, err: null, max: 40 };
+function riderSummary(cfg) {
+  const ch = cfg.inst.reduce((a, i) => a + i.ch.filter(c => c.n).length, 0), sn = (cfg.fixtures || []).filter(f => FIX_KINDS[f.kind] && FIX_KINDS[f.kind].ports).length;
+  return `${ch} canales · ${cfg.mons.length} mezclas${sn ? ` · ${sn} ${sn === 1 ? 'manguera' : 'mangueras'}` : ''}`;
+}
+// Qué cambió entre dos riders, en palabras
+function riderDiff(a, b) {
+  const out = [];
+  if ((a.doc || {}).title !== (b.doc || {}).title) out.push(`Título: «${b.doc.title}»`);
+  const chs = cfg => { const m = new Map(); cfg.inst.forEach(i => i.ch.forEach(c => m.set(c.id, { n: c.n, name: c.name, color: c.color || '', inv: !!c.inv }))); return m; };
+  const A = chs(a), B = chs(b);
+  for (const [id, x] of B) {
+    const y = A.get(id);
+    if (!y) { out.push(`Canal nuevo: ${x.n ? x.n + ' · ' : ''}${x.name}`); continue; }
+    if (y.name !== x.name) out.push(`Canal ${x.n || ''}: «${y.name}» pasó a «${x.name}»`.replace('Canal :', 'Canal:'));
+    if (y.n !== x.n) out.push(`${x.name}: del canal ${y.n || '—'} al ${x.n || '—'}`);
+    if (y.color !== x.color || y.inv !== x.inv) out.push(`${x.name}: cambió el color`);
+  }
+  for (const [id, y] of A) if (!B.has(id)) out.push(`Se quitó ${y.name}${y.n ? ` (canal ${y.n})` : ''}`);
+  const MA = new Map(a.mons.map(m => [m.id, m])), MB = new Map(b.mons.map(m => [m.id, m]));
+  for (const [id, m] of MB) { const y = MA.get(id); if (!y) out.push(`Mezcla nueva: ${m.name}`); else if (y.name !== m.name || y.kind !== m.kind) out.push(`Mezcla ${m.name}: cambió`); }
+  for (const [id, y] of MA) if (!MB.has(id)) out.push(`Se quitó la mezcla ${y.name}`);
+  const FA = new Map((a.fixtures || []).map(f => [f.id, f])), FB = new Map((b.fixtures || []).map(f => [f.id, f]));
+  for (const [id, f] of FB) { const y = FA.get(id); if (!y) out.push(`Se agregó ${f.name}`); else if (JSON.stringify([y.name, y.color, y.ins, y.outs, y.man, y.lines, y.olines]) !== JSON.stringify([f.name, f.color, f.ins, f.outs, f.man, f.lines, f.olines])) out.push(`${f.name}: cambió`); }
+  for (const [id, y] of FA) if (!FB.has(id)) out.push(`Se quitó ${y.name}`);
+  let moved = 0;
+  for (const i of b.inst) { const j = a.inst.find(x => x.id === i.id); if (j && JSON.stringify(j.pos) !== JSON.stringify(i.pos)) moved++; }
+  if (moved) out.push(moved === 1 ? '1 instrumento cambió de lugar en el escenario' : `${moved} instrumentos cambiaron de lugar en el escenario`);
+  if (JSON.stringify(a.stage) !== JSON.stringify(b.stage)) out.push('Cambió la forma o las medidas del escenario');
+  if (!out.length && JSON.stringify(a) !== JSON.stringify(b)) out.push('Otros ajustes');
+  return out;
+}
+function histBody(cfg) {
+  let c = JSON.parse(JSON.stringify(cfg)), noScenes = false;
+  if (JSON.stringify(c).length > 200000) { c.scenes = []; noScenes = true; }
+  return { cfg: c, noScenes };
+}
+// Se guarda antes de publicar; si falla, el guardado para el equipo sigue igual
+async function histRecord(cfg) {
+  if (!TEAM.db || !TEAM.me) return;
+  try {
+    const col = TEAM.db.collection('riderlog'), now = Date.now();
+    const last = await col.orderBy('at', 'desc').limit(1).get();
+    if (last.empty) await col.doc(uid('v')).set(Object.assign({ at: now - 1, by: null, title: BASE_CFG.doc.title, summary: riderSummary(BASE_CFG), changes: ['La versión que había antes de empezar el historial'] }, histBody(BASE_CFG)));
+    await col.doc(uid('v')).set(Object.assign({ at: now, by: TEAM.me, title: cfg.doc.title, summary: riderSummary(cfg), changes: riderDiff(BASE_CFG, cfg).slice(0, 30) }, histBody(cfg)));
+    const all = await col.orderBy('at', 'desc').limit(HIST.max + 20).get();
+    for (const d of all.docs.slice(HIST.max)) { try { await col.doc(d.id).delete(); } catch (e) { /* queda para la próxima */ } }
+  } catch (e) { /* el historial no frena el guardado */ }
+}
+async function histLoad() {
+  if (!TEAM.db) { HIST.err = 'nodb'; return; }
+  HIST.busy = true;
+  try {
+    const snap = await TEAM.db.collection('riderlog').orderBy('at', 'desc').limit(HIST.max).get();
+    HIST.list = snap.docs.filter(d => d.exists).map(d => Object.assign({ id: d.id }, d.data())).filter(v => typeof v.at === 'number');
+    HIST.err = null;
+  } catch (e) { HIST.err = (e && e.code) || 'unavailable'; }
+  HIST.busy = false;
+  if (UI.sheet && UI.sheet.type === 'history') { renderSheet(); fillNames(); }
+}
+const histWhen = v => fmtWhen(new Date(v.at).toISOString());
+function histUse(v) {
+  const raw = v && v.cfg;
+  if (!raw || typeof raw !== 'object' || ![2, 3, 4].includes(raw.v)) { toast('bad', 'Esa versión no se puede cargar.'); return; }
+  if (UI.myRider) { mrFlush(); MR.active = null; mrStore(); UI.myRider = null; }
+  CFG = normalizeConfig(raw);
+  UI.sheet = null; UI.arrange = false; UI.sel = null; UI.undo = [];
+  const closed = cfgChanged(true);
+  toast('ok', `Cargaste la versión del ${histWhen(v)}${v.noScenes ? ' (sin las escenas, que no se guardaron por tamaño)' : ''}. Revisala y, si está bien, tocá «Guardar para el equipo».${closedNote(closed)}`);
+}
+
+// =====================================================================
+// Hojas y acciones
+// =====================================================================
+const EXTRA_SHEETS = {
+  m32names() {
+    const r = UI.m32Imp;
+    let h = head('Traer de la M32', r ? r.file : 'Rider técnico');
+    if (!r) return h + '<p class="info">No hay ningún archivo leído.</p>';
+    const rows = m32Diffs(r), anyName = rows.some(x => x.nameDiff), anyCol = rows.some(x => x.colDiff);
+    const extra = Object.keys(r.names).map(Number).filter(c => (r.names[c] || '').trim() && !srcByCh(c));
+    h += '<p class="info">Se leyó la escena de la consola. Elegí si querés copiar al rider los nombres, los colores o las dos cosas. Solo cambian los canales que ya están en el rider; no se toca nada más.</p>';
+    if (!rows.length) h += '<p class="note">El rider ya tiene los mismos nombres y colores que la consola.</p>';
+    else {
+      h += `<div class="tbl"><table><thead><tr><th>Canal</th><th>En el rider</th><th>En la consola</th></tr></thead><tbody>${rows.map(x => `<tr><td class="mono">${chNum(x.s.ch)}</td><td>${colChip(x.s.cfg.name, x.s.cfg)}</td><td>${colChip(x.nameDiff ? x.cn : x.s.cfg.name, x.col || x.s.cfg)}</td></tr>`).join('')}</tbody></table></div>`;
+      h += '<div class="checks">';
+      if (anyName) h += `<label class="chk"><input type="checkbox" id="m32-names" checked><span>Copiar los nombres (${rows.filter(x => x.nameDiff).length})</span></label>`;
+      if (anyCol) h += `<label class="chk"><input type="checkbox" id="m32-colors" checked><span>Copiar los colores (${rows.filter(x => x.colDiff).length})</span></label>`;
+      h += '</div>';
+    }
+    if (extra.length) h += `<p class="note">En la consola hay nombres en canales que el rider no tiene (${esc(listJoin(extra.map(c => chNum(c) + ' ' + r.names[c].trim()), 6))}): si hacen falta, agregalos en el rider.</p>`;
+    h += `<div class="acts">${rows.length ? '<button class="btn primary" id="m32-apply" data-act="m32apply">Aplicar al rider</button>' : ''}<button class="btn ghost" data-act="close">${rows.length ? 'Cancelar' : 'Cerrar'}</button></div>`;
+    return h;
+  },
+  armado() {
+    const groups = armGroups(), filt = groups.some(g => g.id === UI.armF) ? UI.armF : 'all';
+    const all = groups.flatMap(g => g.items), done = all.filter(it => ARM.done[it.key]).length, pct = all.length ? Math.round(done * 100 / all.length) : 0;
+    let h = head('Armado del escenario', 'Hoy');
+    if (!all.length) return h + '<p class="info">El rider no tiene canales ni monitores para conectar.</p>';
+    h += `<div class="arm-top"><div class="arm-prog"><span><b id="arm-count">${done} de ${all.length}</b> listos</span><div class="arm-bar" aria-hidden="true"><i style="width:${pct}%"></i></div></div><button class="btn sm ghost" id="arm-reset" data-act="armreset">Empezar de nuevo</button></div>`;
+    h += `<div class="arm-filt" role="group" aria-label="Qué mostrar"><button id="armf-all" data-act="armf" data-arg="all" aria-pressed="${filt === 'all'}">Todo</button>${groups.map(g => `<button id="armf-${esc(g.id)}" data-act="armf" data-arg="${esc(g.id)}" aria-pressed="${filt === g.id}">${g.f ? snkSwatch(g.f) : ''}${esc(g.title)}</button>`).join('')}</div>`;
+    h += '<p class="note">Tocá cada línea cuando quede enchufada. Los tildes quedan en este teléfono hasta mañana. Para repartir el armado, cada uno elige arriba su manguera.</p>';
+    for (const g of groups) {
+      if (filt !== 'all' && g.id !== filt) continue;
+      const gd = g.items.filter(it => ARM.done[it.key]).length;
+      h += `<section class="arm-g"><h3 class="arm-h">${g.f ? snkSwatch(g.f) : ''}${esc(g.title)}<span class="note">${gd} de ${g.items.length}</span></h3>`;
+      h += g.items.map(it => { const on = !!ARM.done[it.key]; return `<label class="arm-row${on ? ' on' : ''}"><input type="checkbox" data-arm="${esc(it.key)}"${on ? ' checked' : ''}><span class="arm-a mono">${esc(it.a)}</span><span class="arm-b"><b>${esc(it.b)}</b>${it.c ? `<small>${esc(it.c)}</small>` : ''}</span></label>`; }).join('');
+      h += '</section>';
+    }
+    h += `<div class="acts"><button class="btn" id="arm-lbl" data-act="sheet" data-arg="labels">Etiquetas para imprimir</button><button class="btn ghost" data-act="close">Cerrar</button></div>`;
+    return h;
+  },
+  labels() {
+    const o = UI.lbl || (UI.lbl = { ins: true, outs: true, direct: true, two: true });
+    const n = labelItems(o).length, pages = Math.ceil(n / (LBL_COLS * LBL_ROWS));
+    let h = head('Etiquetas para imprimir', 'Mangueras y cables');
+    h += '<p class="info">Una etiqueta por línea, con el color de la cinta de su manguera, para pegar en la punta de cada cable. Con «Una para cada punta» salen dos: la del escenario y la de la DL32.</p>';
+    const ck = (k, l) => `<label class="chk"><input type="checkbox" id="lbl-${k}" data-lbl="${k}"${o[k] ? ' checked' : ''}><span>${l}</span></label>`;
+    h += `<div class="checks">${ck('ins', 'Entradas')}${ck('outs', 'Salidas a monitores')}${ck('direct', 'Cables que van directo a la DL32')}${ck('two', 'Una para cada punta')}</div>`;
+    h += `<p class="note">${n ? `${n} ${n === 1 ? 'etiqueta' : 'etiquetas'} en ${pages} ${pages === 1 ? 'hoja' : 'hojas'} A4, de ${LBL_COLS} por ${LBL_ROWS}.` : 'No hay etiquetas con lo elegido.'}${snakeList().length ? '' : ' Todavía no hay mangueras: salen solo los cables directos.'}</p>`;
+    h += `<div class="acts"><button class="btn primary" id="lbl-go" data-act="lblgo"${!n || UI.pdfBusy ? ' disabled' : ''}>${UI.pdfBusy === 'lbl' ? 'Generando…' : 'Descargar PDF'}</button><button class="btn ghost" data-act="close">Cerrar</button></div>`;
+    if (CAPS.ready && !CAPS.downloads) h += `<p class="note">Esta vista no permite descargar archivos. Para descargar sin iniciar sesión, abrí la versión web: <a href="${WEB_URL}" target="_blank" rel="noopener">vidalsotofelipe.github.io/simulador-escenario</a></p>`;
+    return h;
+  },
+  history(o) {
+    let h = head('Historial del rider', 'Guardado para el equipo');
+    if (!TEAM.db) return h + '<p class="info">El historial está en la versión de Claude, entrando con tu cuenta.</p>';
+    if (!o.loaded) { o.loaded = true; HIST.list = null; histLoad(); }
+    if (!HIST.list) return h + (HIST.err ? '<p class="note">No se pudo leer el historial. Probá de nuevo en un rato.</p>' : '<p class="note">Cargando…</p>');
+    if (!HIST.list.length) return h + '<p class="info">Todavía no hay versiones. Cada vez que alguien toque «Guardar para el equipo» queda una acá: quién la guardó, cuándo y qué cambió.</p>';
+    h += '<p class="info">Cada vez que alguien guarda el rider para el equipo queda una versión. Tocá una para ver qué cambió. Si hace falta volver atrás, cargala y guardala de nuevo para el equipo.</p><div class="rows">';
+    h += HIST.list.map((v, i) => {
+      const ch = Array.isArray(v.changes) ? v.changes.filter(x => typeof x === 'string').slice(0, 30) : [];
+      return `<details class="lrow hist"><summary><b>${esc(histWhen(v))}${i === 0 ? ' <span class="pill ok">Actual</span>' : ''}</b><span>${v.by ? personSpan(String(v.by)) : 'Antes del historial'} · ${esc(String(v.summary || ''))}</span></summary>${ch.length ? `<ul class="hl">${ch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${i > 0 ? `<div class="acts"><button class="btn sm" id="hist-use-${esc(v.id)}" data-act="histuse" data-arg="${esc(v.id)}">Cargar esta versión</button></div>` : ''}</details>`;
+    }).join('') + '</div>';
+    setTimeout(fillNames, 0);
+    return h;
+  }
+};
+const EXTRA_ACT = {
+  m32pick() { const f = document.getElementById('m32-file'); if (f) f.click(); },
+  m32apply() {
+    const r = UI.m32Imp;
+    if (!r) return;
+    const rows = m32Diffs(r), useN = $('#m32-names') && $('#m32-names').checked, useC = $('#m32-colors') && $('#m32-colors').checked;
+    let nN = 0, nC = 0;
+    for (const x of rows) {
+      if (useN && x.nameDiff) { x.s.cfg.name = x.cn.slice(0, 40); nN++; }
+      if (useC && x.colDiff) { x.s.cfg.color = x.col.color || undefined; x.s.cfg.inv = x.col.inv || undefined; nC++; }
+    }
+    UI.m32Imp = null; UI.sheet = null;
+    const closed = nN || nC ? cfgChanged(true) : (render(), false);
+    toast('ok', nN || nC ? `Listo: ${[nN ? `${nN} ${nN === 1 ? 'nombre' : 'nombres'}` : '', nC ? `${nC} ${nC === 1 ? 'color' : 'colores'}` : ''].filter(Boolean).join(' y ')} de la consola en el rider.${closedNote(closed)}` : 'No se cambió nada.');
+  },
+  armf(id) { UI.armF = id; renderSheet(); refocus('armf-' + id); },
+  armreset() { ARM = { day: todayStr(), done: {} }; armSave(); renderSheet(); toast('ok', 'Tildes borrados: empezá el armado de nuevo.'); },
+  async lblgo() {
+    if (UI.pdfBusy) return;
+    const dl = CAPS.downloads;
+    if (CAPS.ready && !dl && !window.__SIM_TEST__) { toast('warn', 'Esta vista no permite descargar. Abrí la versión web: vidalsotofelipe.github.io/simulador-escenario'); return; }
+    UI.pdfBusy = 'lbl'; renderSheet();
+    try {
+      const blob = await buildLabelsPdf(UI.lbl || { ins: true, outs: true, direct: true, two: true });
+      if (dl) { const res = await dl.save({ filename: 'etiquetas-' + (slug(CFG.doc.title) || 'escenario') + '.pdf', data: blob }); toast('ok', res && res.status === 'delivered' ? 'Etiquetas enviadas.' : 'Etiquetas listas.'); }
+    } catch (e) {
+      const code = e && e.code;
+      toast(code === 'declined' ? 'warn' : 'bad', code === 'declined' ? 'No se descargaron las etiquetas.' : e && e.message === 'libs' ? 'No se pudo cargar el generador de PDF. Revisá la conexión.' : 'No se pudieron generar las etiquetas.');
+    } finally { UI.pdfBusy = false; if (UI.sheet && UI.sheet.type === 'labels') renderSheet(); }
+  },
+  histuse(id) {
+    const v = (HIST.list || []).find(x => x.id === id);
+    if (!v) return;
+    if (UI.draft || UI.myRider) openSheet({ type: 'confirm', title: 'Cargar una versión anterior', sub: histWhen(v), msg: 'Se reemplaza el rider que tenés abierto por esa versión. Los cambios que no guardaste para el equipo se pierden.', yes: 'Sí, cargarla', act: 'histuse-yes', arg: id });
+    else histUse(v);
+  },
+  'histuse-yes'(id) { const v = (HIST.list || []).find(x => x.id === id); if (v) histUse(v); else closeSheet(); }
+};
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t) return;
+  if (t.id === 'm32-file') { const fl = t.files && t.files[0]; t.value = ''; onM32File(fl); return; }
+  if (t.dataset && t.dataset.arm) {
+    const k = t.dataset.arm;
+    if (t.checked) ARM.done[k] = 1; else delete ARM.done[k];
+    armSave(); renderSheet(); refocus('');
+    return;
+  }
+  if (t.dataset && t.dataset.lbl && UI.sheet && UI.sheet.type === 'labels') {
+    UI.lbl = Object.assign(UI.lbl || {}, { [t.dataset.lbl]: t.checked });
+    renderSheet(); refocus('lbl-' + t.dataset.lbl);
+  }
+});
+const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS, MOVE_SHEETS, SNAKE_SHEETS, EXTRA_SHEETS);
 function sheetForTap(a) {
   if (a.startsWith('src:')) return { type: 'src', id: a.slice(4) };
   if (a.startsWith('inst:')) {
@@ -12645,7 +13004,7 @@ const BASE_ACT = {
   zoom(d) { UI.zoom = clamp(Math.round((UI.zoom + parseFloat(d)) * 10) / 10, 1, 2.5); renderPlan(); },
   gochan(c) { c = +c; UI.view = 'consola'; UI.ctab = 'canales'; UI.cpage = 'entrada'; UI.layer = Math.floor((c - 1) / 8); UI.selCh = c; UI.sheet = null; if (UI.planFull) { UI.planFull = false; leaveNativeFs(); } render(); toTop(); }
 };
-const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT, MR_ACT, MOVE_ACT);
+const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT, MR_ACT, MOVE_ACT, EXTRA_ACT);
 
 // ---------------- Eventos ----------------
 function paintFader(f, key) {
