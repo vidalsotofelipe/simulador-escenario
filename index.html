@@ -1212,6 +1212,11 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
 .mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
 .mr-link { word-break: break-all; font-size: 12.5px; }
+/* Mangueras y bocas de piso */
+.snk-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--sk); border: 1px solid rgba(0, 0, 0, .3); vertical-align: -2px; margin-right: 7px; }
+.snk-row > div:first-child { flex: 1 1 220px; }
+.snk-lines { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.cb-via { display: block; font-size: 12px; color: var(--ink-2); }
 /* Arrastrar canales en la grilla del rider */
 .cgrid .cslot[data-act="r-editch"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body.cs-dragging { -webkit-user-select: none; user-select: none; }
@@ -1793,7 +1798,8 @@ const FIX_KINDS = {
   tarima: { label: 'Tarima', w: 2, d: 2 },
   escalon: { label: 'Escalón', w: 2, d: 0.4 },
   pulpito: { label: 'Púlpito fijo', w: 0.8, d: 0.6 },
-  cajapiso: { label: 'Caja de piso', w: 0.3, d: 0.3 },
+  manguera: { label: 'Manguera (ramal)', w: 0.6, d: 0.35, ports: true, ins: 6, outs: 2 },
+  cajapiso: { label: 'Boca de piso', w: 0.3, d: 0.3, ports: true, ins: 6, outs: 2 },
   toma: { label: 'Toma de corriente', w: 0.2, d: 0.15 },
   columna: { label: 'Columna', w: 0.4, d: 0.4 },
   otro: { label: 'Otro', w: 1, d: 1 }
@@ -1830,7 +1836,13 @@ function normalizeConfig(raw) {
     while (fixIds.has(id)) id = uid('f');
     fixIds.add(id);
     const K = FIX_KINDS[x.kind], m = (v, def) => (typeof v === 'number' && isFinite(v) && v > 0 ? Math.round(clamp(v, 0.1, 20) * 100) / 100 : def);
-    return { id, kind: x.kind, name: str(x.name, K.label, 30).trim() || K.label, pos: pt(x.pos, [180, 180]), w: m(x.w, K.w), d: m(x.d, K.d), xf: normXf(x.xf) };
+    const o = { id, kind: x.kind, name: str(x.name, K.label, 30).trim() || K.label, pos: pt(x.pos, [180, 180]), w: m(x.w, K.w), d: m(x.d, K.d), xf: normXf(x.xf) };
+    if (K.ports) {
+      o.color = typeof x.color === 'string' && Object.prototype.hasOwnProperty.call(SNAKE_COLORS, x.color) ? x.color : 'rojo';
+      o.ins = Number.isInteger(x.ins) ? clamp(x.ins, 0, SNAKE_MAX_IN) : K.ins;
+      o.outs = Number.isInteger(x.outs) ? clamp(x.outs, 0, SNAKE_MAX_OUT) : K.outs;
+    }
+    return o;
   });
   c.scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter(x => x && typeof x === 'object' && x.data && typeof x.data === 'object' && JSON.stringify(x.data).length < 80000).slice(0, 8).map((x, i) => ({
     id: typeof x.id === 'string' && /^[\w-]{1,40}$/.test(x.id) ? x.id : uid('s'), name: str(x.name, 'Escena ' + (i + 1), 40).trim() || 'Escena ' + (i + 1),
@@ -1856,7 +1868,8 @@ function normalizeConfig(raw) {
   const okId = (id, p) => { let s = (typeof id === 'string' && /^[\w-]{1,40}$/.test(id)) ? id : uid(p); while (ids.has(s)) s = uid(p); ids.add(s); return s; };
   c.mons = (Array.isArray(raw.mons) ? raw.mons : []).slice(0, MAX_MONS).filter(m => m && typeof m === 'object').map(m => ({
     id: okId(m.id, 'm'), name: str(m.name, 'Monitor', 40).trim() || 'Monitor', kind: MON_KINDS[m.kind] ? m.kind : 'piso', pos: pt(m.pos, null), sug: m.sug === true,
-    with: typeof m.with === 'string' ? m.with : null, xf: normXf(m.xf)
+    with: typeof m.with === 'string' ? m.with : null, xf: normXf(m.xf),
+    sn: typeof m.sn === 'string' && /^[\w-]{1,40}$/.test(m.sn) ? m.sn : undefined
   }));
   const monIds = new Set(c.mons.map(m => m.id));
   c.inst = (Array.isArray(raw.inst) ? raw.inst : []).slice(0, 40).filter(i => i && typeof i === 'object').map(i => {
@@ -1872,7 +1885,8 @@ function normalizeConfig(raw) {
       pan: Math.round(num(x.pan, -100, 100, 0)), sala: x.sala !== false,
       mons: uniq((Array.isArray(x.mons) ? x.mons : []).filter(id => monIds.has(id))),
       conn: where === 'aux' ? (x.conn === 'rca' ? 'rca' : 'trs') : undefined,
-      color: chColor(x.color) || undefined, inv: chColor(x.color) && x.inv === true ? true : undefined
+      color: chColor(x.color) || undefined, inv: chColor(x.color) && x.inv === true ? true : undefined,
+      sn: typeof x.sn === 'string' && /^[\w-]{1,40}$/.test(x.sn) ? x.sn : undefined
     }));
     return inst;
   }).filter(i => i.ch.length);
@@ -5068,7 +5082,8 @@ function cablesMarkup() {
     if (!j) continue;
     const cls = A('pl-cable out' + (selSpk === sp.id ? ' sel' : ''));
     if (sp.local) { if (showOpt('sala')) p.push(`<path d="M${M32_POS[0] - 32} ${M32_POS[1] + 4} H${STREAM_POS[0] + 15}"${cls}/>`); continue; }
-    const [x1, y1] = dlOutPt(j);
+    const sbv = sp.bus && sp.kind !== 'body' ? snkOfBus(sp.bus) : null;
+    const [x1, y1] = sbv ? sbv.f.pos : dlOutPt(j);
     let x2, y2;
     if (sp.kind === 'body') { if (!showOpt('monitores')) continue; x2 = iemSlotX(BODIES.indexOf(sp.bus)); y2 = CFG.gear.iemtx[1] + 10; }
     else if (sp.bus) { if (!showOpt('monitores') || !sp.bus.mon.pos) continue; x2 = sp.bus.mon.pos[0]; y2 = sp.bus.mon.pos[1] - 4; }
@@ -5083,12 +5098,18 @@ function cablesMarkup() {
     const x1 = iemSlotX(k), y1 = CFG.gear.iemtx[1] + 4, [x2, y2] = b.mon.pos;
     p.push(`<path d="M${r1(x1)} ${r1(y1)} Q${r1((x1 + x2) / 2 - 14)} ${r1((y1 + y2) / 2)} ${x2} ${y2 - 11}"${A('pl-radio')}/>`);
   });
+  for (const sn of snakePatch().list) {
+    if (!sn.ins.length && !sn.outs.length) continue;
+    const [x1, y1] = sn.f.pos, [x2, y2] = sn.ins.length ? dlInPt(sn.ins[0].ch) : dlOutPt(sn.outs[0].n), d = curve(x1, y1, x2, y2);
+    p.push(`<path d="${d}" fill="none" stroke="#16191d" stroke-width="3.4" stroke-linecap="round" opacity="0.55"/><path d="${d}" fill="none" stroke="${snkHex(sn.f)}" stroke-width="2.4" stroke-linecap="round"/>`);
+  }
   for (const src of DL_SOURCES) {
     const n = S.patch[src.id];
     if (!n) continue;
     const a = srcAnchor(src);
     if (!a) continue;
-    const [x2, y2] = dlInPt(n);
+    const sv = snkOfSrc(src);
+    const [x2, y2] = sv ? sv.f.pos : dlInPt(n);
     p.push(`<path d="${curve(a[0], a[1], x2, y2)}"${A('pl-cable' + (selSrc === src.id || selInst === src.instId ? ' sel' : ''))}/>`);
   }
   WIRELESS.forEach((src, k) => {
@@ -5106,20 +5127,25 @@ function cablesMarkup() {
 // Se dibujan en metros: a escala si el escenario tiene medidas; si no, con 1 m = 1/12 del ancho del dibujo
 const fixScale = () => stageGeom().s || STAGE_BOX.w / 12;
 function fixInner(f) {
-  const s = fixScale(), W = Math.max(5, f.w * s), D = Math.max(4, f.d * s), x0 = -W / 2, y0 = -D / 2;
+  const s = fixScale(), W = Math.max(hasPorts(f) ? 12 : 5, f.w * s), D = Math.max(hasPorts(f) ? 7 : 4, f.d * s), x0 = -W / 2, y0 = -D / 2;
   const R = (cls, extra) => `<rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(W)}" height="${r1(D)}"${extra || ''}${A(cls)}/>`;
   switch (f.kind) {
     case 'tarima': return R('fig-d', ' rx="1"');
     case 'escalon': { let l = ''; for (let k = 1; k < 3; k++) l += `M${r1(x0)} ${r1(y0 + D * k / 3)} H${r1(x0 + W)} `; return R('fig-o') + `<path d="${l.trim()}"${A('fig-l')}/>`; }
     case 'pulpito': return `<path d="M${r1(x0)} ${r1(y0)} H${r1(-x0)} L${r1(-x0 * 0.75)} ${r1(-y0)} H${r1(x0 * 0.75)} Z"${A('fig-o')}/>`;
-    case 'cajapiso': return R('fig-o', ' rx="0.8"') + `<circle cx="${r1(-W / 4)}" cy="0" r="${r1(Math.min(W, D) / 6)}"${A('fig-l')}/><circle cx="${r1(W / 4)}" cy="0" r="${r1(Math.min(W, D) / 6)}"${A('fig-l')}/>`;
+    case 'cajapiso': case 'manguera': {
+      const hex = snkHex(f), dot = snkDark(f) ? '#16191d' : '#ffffff', n = Math.max(1, Math.min(f.ins || 1, 6));
+      let hh = `<rect x="${r1(x0)}" y="${r1(y0)}" width="${r1(W)}" height="${r1(D)}" rx="${f.kind === 'cajapiso' ? 0.8 : 1.6}" fill="${hex}" stroke="#16191d" stroke-width="0.7"/>`;
+      for (let k = 0; k < n; k++) hh += `<circle cx="${r1(x0 + W * (k + 1) / (n + 1))}" cy="0" r="${r1(Math.max(0.5, Math.min(W / (n + 1), D) * 0.26))}" fill="${dot}"/>`;
+      return hh;
+    }
     case 'toma': return R('fig-o', ' rx="0.8"') + `<path d="M${r1(-W / 6)} ${r1(y0 + D * 0.25)} V${r1(-y0 - D * 0.25)} M${r1(W / 6)} ${r1(y0 + D * 0.25)} V${r1(-y0 - D * 0.25)}"${A('fig-l')}/>`;
     case 'columna': return R('fig');
   }
   return R('fig-o', ' rx="1.5"');
 }
 function fixMarkup(f) {
-  const s = fixScale(), W = Math.max(5, f.w * s), D = Math.max(4, f.d * s), xf = { r: xfOf(f).r, s: 1, f: xfOf(f).f };
+  const s = fixScale(), W = Math.max(hasPorts(f) ? 12 : 5, f.w * s), D = Math.max(hasPorts(f) ? 7 : 4, f.d * s), xf = { r: xfOf(f).r, s: 1, f: xfOf(f).f };
   const bb = xfRect(xf, [-W / 2, -D / 2, W / 2, D / 2]);
   const small = W < 14 && D < 14;
   let inner = `<g${xfAttr(xf)}>${fixInner(f)}</g>`;
@@ -5294,12 +5320,13 @@ const STAGE_SHEETS = {
     if (!f) return head('Elemento fijo', 'Escenario') + '<p class="info">Este elemento ya no está.</p>';
     const rots = []; for (let r = -165; r <= 180; r += 15) rots.push([r, r + '°']);
     if (!rots.some(([v]) => v === xfOf(f).r)) rots.push([xfOf(f).r, xfOf(f).r + '°']);
-    return head('Editar elemento fijo', FIX_KINDS[f.kind].label) + `<form class="form" data-form="fix" data-id="${f.id}">
+    return head(hasPorts(f) ? (f.kind === 'cajapiso' ? 'Editar boca de piso' : 'Editar manguera') : 'Editar elemento fijo', FIX_KINDS[f.kind].label) + `<form class="form" data-form="fix" data-id="${f.id}">
 <div class="fld"><label for="ef-name">Nombre</label><input class="inp" id="ef-name" type="text" maxlength="30" value="${esc(f.name)}" data-autofocus></div>
 <div class="fld"><label for="ef-kind">Tipo</label><select class="inp" id="ef-kind">${optList(Object.entries(FIX_KINDS).map(([k, x]) => [k, x.label]), f.kind)}</select></div>
 <div class="fld2"><div class="fld"><label for="ef-w">Ancho (m)</label><input class="inp" id="ef-w" type="text" inputmode="decimal" value="${fmtNum(f.w, 2).replace(/,?0+$/, '')}"></div><div class="fld"><label for="ef-d">Profundidad (m)</label><input class="inp" id="ef-d" type="text" inputmode="decimal" value="${fmtNum(f.d, 2).replace(/,?0+$/, '')}"></div></div>
 <div class="fld"><label for="ef-rot">Giro</label><select class="inp" id="ef-rot">${optList(rots.sort((a, z) => a[0] - z[0]), xfOf(f).r)}</select></div>
 <label class="chk"><input type="checkbox" id="ef-flip"${xfOf(f).f ? ' checked' : ''}><span>Espejado</span></label>
+${hasPorts(f) ? snkFixFields(f) : ''}
 <p class="note">Entre 0,1 y 20 m. Las medidas que trae cada tipo son solo para empezar: cambialas por las reales.</p>
 <div class="acts"><button type="submit" class="btn primary" id="ef-save">Guardar cambios</button><button type="button" class="btn" id="ef-move" data-act="fixmove" data-arg="${f.id}">Moverlo en el plano</button><button type="button" class="btn ghost" id="ef-del" data-act="fixdel" data-arg="${f.id}">Quitar</button></div></form>`;
   },
@@ -5377,6 +5404,13 @@ function saveFixForm(id) {
   const k = $('#ef-kind').value; if (FIX_KINDS[k]) f.kind = k;
   f.w = w; f.d = d;
   setXf(f, { r: parseInt($('#ef-rot').value, 10) || 0, s: 1, f: $('#ef-flip').checked });
+  if (hasPorts(f)) {
+    const col = $('#ef-color') ? $('#ef-color').value : f.color;
+    f.color = Object.prototype.hasOwnProperty.call(SNAKE_COLORS, col) ? col : (f.color || snkNextColor());
+    const ni = $('#ef-ins') ? parseInt($('#ef-ins').value, 10) : f.ins, no = $('#ef-outs') ? parseInt($('#ef-outs').value, 10) : f.outs;
+    f.ins = Number.isInteger(ni) ? clamp(ni, 0, SNAKE_MAX_IN) : (f.ins == null ? FIX_KINDS[f.kind].ins : f.ins);
+    f.outs = Number.isInteger(no) ? clamp(no, 0, SNAKE_MAX_OUT) : (f.outs == null ? FIX_KINDS[f.kind].outs : f.outs);
+  }
   UI.sheet = null;
   saveDraft(); render();
   toast('ok', `Cambios aplicados en ${f.name}.`);
@@ -5387,6 +5421,7 @@ function addFixture(kind) {
   if ((CFG.fixtures || []).length >= MAX_FIX) { toast('warn', `Entran hasta ${MAX_FIX} elementos fijos.`); return null; }
   const g = stageGeom(), n = (CFG.fixtures || []).filter(f => f.kind === kind).length;
   const f = { id: uid('f'), kind, name: n ? `${K.label} ${n + 1}` : K.label, pos: [Math.round(g.cx), Math.round(g.yb + g.D / 2)], w: K.w, d: K.d };
+  if (K.ports) { f.color = snkNextColor(); f.ins = K.ins; f.outs = K.outs; f.name = `${kind === 'cajapiso' ? 'Boca' : 'Manguera'} ${SNAKE_COLORS[f.color][0]}`; }
   CFG.fixtures = (CFG.fixtures || []).concat([f]);
   return f;
 }
@@ -5885,7 +5920,7 @@ function instCard(inst) {
 function chRow(c, s) {
   const t = TIPOS[c.type];
   const mons = c.mons.map(id => BUSES.find(b => b.id === id)).filter(Boolean).sort((a, z) => a.n - z.n).map(b => `M${b.n}`);
-  return `<li><button class="chrow" id="ch-${c.id}" data-act="r-editch" data-arg="${c.id}" aria-label="Editar ${s ? chTxt(s.ch) : 'canal'} ${esc(c.name)}"><span class="chn mono${scribCol(c).cls}"${scribCol(c).sty}>${s ? chNum(s.ch) : '—'}</span><span class="chb"><b>${esc(c.name)}</b><small>${esc(t.label)}${s && s.where === 'aux' ? ' · ' + esc(auxJack(s.input, s.conn)) : ''}${c.model ? ' · ' + esc(c.model) : ''}</small></span><span class="chtags">${t.phantom ? '<span class="tag t48">+48V</span>' : ''}${c.sala ? '' : '<span class="tag">Solo monitores</span>'}${mons.length > 4 ? `<span class="tag">${mons.length} mezclas</span>` : mons.map(m => `<span class="tag">${m}</span>`).join('')}</span></button></li>`;
+  return `<li><button class="chrow" id="ch-${c.id}" data-act="r-editch" data-arg="${c.id}" aria-label="Editar ${s ? chTxt(s.ch) : 'canal'} ${esc(c.name)}"><span class="chn mono${scribCol(c).cls}"${scribCol(c).sty}>${s ? chNum(s.ch) : '—'}</span><span class="chb"><b>${esc(c.name)}</b><small>${esc(t.label)}${s && s.where === 'aux' ? ' · ' + esc(auxJack(s.input, s.conn)) : ''}${c.model ? ' · ' + esc(c.model) : ''}${s && snkOfSrc(s) ? ' · ' + esc(snkVia(snkOfSrc(s))) : ''}</small></span><span class="chtags">${t.phantom ? '<span class="tag t48">+48V</span>' : ''}${c.sala ? '' : '<span class="tag">Solo monitores</span>'}${mons.length > 4 ? `<span class="tag">${mons.length} mezclas</span>` : mons.map(m => `<span class="tag">${m}</span>`).join('')}</span></button></li>`;
 }
 function chanGrid() {
   const by = {}, bw = blockWhere(CFG);
@@ -5964,7 +5999,7 @@ function renderRider() {
   let h = `<div class="hero sm"><span class="eyebrow">Tu escenario</span><h1>Rider técnico</h1><p>${SOURCES.length === 1 ? '1 canal' : SOURCES.length + ' canales'} · ${NB === 1 ? '1 mezcla' : NB + ' mezclas'}${unplaced ? ` · ${unplaced} sin ubicar` : ''}. Cada canal tiene su número fijo, como en el rider. Agregá o sacá instrumentos, editá cada canal y después ubicalos en el escenario.</p></div>`;
   h += mrBar();
   if (!ORIGIN_SEEN) h += `<div class="origin" role="note"><p><b>Del rider de la iglesia (rider jjlast):</b> los números y nombres de los canales y de las mezclas.</p><p><b>Del archivo de conexiones del templo:</b> el sistema de sala. La DL32 manda Master L y R al procesador AC26N, que alimenta los grupos de parlantes C a H. Cada dato lleva su estado: confirmado, deducido, provisional o pendiente.</p><p><b>Sugerido por el simulador:</b> qué equipo usa cada canal, si entra en el escenario o en la cabina, el tipo de cada mezcla y lo que pide, y dónde está cada cosa en el plano. Revisalo y cambialo con lo real. La forma y las medidas del escenario no están en ningún archivo: las cargás vos.</p><button class="btn sm" id="origin-ok" data-act="r-originok">Entendido</button></div>`;
-  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF o Excel</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
+  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-snakes" data-act="sheet" data-arg="snakes">Mangueras y bocas${snakeList().length ? ` · ${snakeList().length}` : ''}</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF o Excel</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
   h += chanGrid();
   h += `<section class="rsec" aria-labelledby="rs-st"><div class="rsec-h"><h2 id="rs-st">Escenario</h2><span class="note">${st.length ? `Entran en la DL32 · canales ${rangesText(st.map(x => x.ch))}` : 'Entran en la DL32'}</span></div>`;
   h += stage.length ? stage.map(i => instCard(i)).join('') : '<p class="note empty">No hay instrumentos en el escenario. Tocá «Agregar instrumento».</p>';
@@ -6017,6 +6052,7 @@ ${aux ? `<div class="fld"><label for="ec-conn">Conector</label><select class="in
 <div class="fld2"><div class="fld"><label for="ec-stand">Pie</label><select class="inp" id="ec-stand">${optList(Object.entries(STANDS), c.stand)}</select></div>
 <div class="fld"><label for="ec-pan">Paneo</label><select class="inp" id="ec-pan">${optList(pans, c.pan)}</select></div></div>
 <label class="chk"><input type="checkbox" id="ec-sala"${c.sala ? ' checked' : ''}><span>Va a la sala (Main LR). Destildalo para canales que van solo a monitores, como el click.</span></label>`;
+    if (s && !s.tx && inst.where === 'dl32') h += snkSelect('ec-sn', c.sn, snkOfSrc(s), 'ins');
     const curCol = chColor(c.color), pv = scribCol(c);
     h += `<fieldset class="fld"><legend>Color en la consola</legend><p class="note">Elegí el mismo color que tiene el canal en la pantallita de la M32.</p><div class="swatches" role="radiogroup" aria-label="Color del canal">${Object.entries(CH_COLORS).map(([k, [l, hex]]) => `<label class="sw"><input type="radio" name="ec-color" id="ec-col-${k || 'off'}" value="${k}"${k === curCol ? ' checked' : ''}><span class="sw-c${hex ? '' : ' off'}"${hex ? ` style="--sc:${hex}"` : ''} aria-hidden="true"></span><span>${l}</span></label>`).join('')}</div>`;
     h += `<div class="checks"><label class="chk"><input type="checkbox" id="ec-inv"${c.inv ? ' checked' : ''}${curCol ? '' : ' disabled'}><span>Invertido: letras de color sobre fondo negro, como la opción «i» de la M32.</span></label>`;
@@ -6039,6 +6075,7 @@ ${aux ? `<div class="fld"><label for="ec-conn">Conector</label><select class="in
 <div class="fld"><label for="em-name">Nombre</label><input class="inp" id="em-name" type="text" maxlength="40" value="${esc(b.label)}" data-autofocus></div>
 <div class="fld"><label for="em-kind">Tipo</label><select class="inp" id="em-kind">${optList(Object.entries(MON_KINDS), b.kind)}</select></div>
 <div class="fld"><label for="em-with">Va con <span class="opt">(se mueven juntos en el escenario)</span></label><select class="inp" id="em-with">${optList([['', 'Ningún músico']].concat(CFG.inst.filter(i => i.where === 'dl32').map(i => [i.id, i.name])), b.mon.with || '')}</select></div>
+${['piso', 'inear'].includes(b.kind) ? snkSelect('em-sn', b.mon.sn, snkOfBus(b), 'outs') : ''}
 ${b.sug ? '<p class="note">Lo que pide esta mezcla es una sugerencia del simulador. Cuando guardes, queda como tuya.</p>' : ''}
 <fieldset class="fld"><legend>Qué pide en su mezcla</legend>${list.length ? `<div class="checks">${list.map(s => `<label class="chk"><input type="checkbox" id="em-c-${s.id}" value="${s.id}"${s.cfg.mons.includes(b.id) ? ' checked' : ''}><span>${s.ch} · ${esc(s.name)}</span></label>`).join('')}</div>` : '<p class="note">El rider no tiene canales.</p>'}</fieldset>
 <div class="acts"><button type="submit" class="btn primary" id="em-save">Guardar cambios</button><button type="button" class="btn ghost" data-act="close">Cancelar</button></div></form>`;
@@ -6342,6 +6379,7 @@ function saveChForm(id) {
   c.mons = BUSES.filter(b => { const el = document.getElementById('ec-m-' + b.id); return el && el.checked; }).map(b => b.id);
   const colEl = document.querySelector('#sheet input[name="ec-color"]:checked'), col = chColor(colEl && colEl.value), inv = !!(col && $('#ec-inv') && $('#ec-inv').checked);
   const all = $('#ec-colall') && $('#ec-colall').checked;
+  if ($('#ec-sn')) c.sn = snkRead('ec-sn');
   for (const x of all ? f.inst.ch : [c]) { x.color = col || undefined; x.inv = inv || undefined; }
   UI.sheet = null;
   const closed = cfgChanged(true);
@@ -6356,6 +6394,7 @@ function saveMonForm(id) {
   if (m.kind === 'stream' || m.kind === 'libre') m.pos = null;
   const w = $('#em-with') ? $('#em-with').value : '';
   m.with = w && instById(w) && instById(w).where === 'dl32' ? w : null;
+  if ($('#em-sn')) m.sn = snkRead('em-sn');
   m.sug = false;
   for (const s of SOURCES) {
     const el = document.getElementById('em-c-' + s.id);
@@ -6518,18 +6557,18 @@ const RIDER_ACT = {
 // Exportar PDF: plano vectorial + hojas del rider
 // =====================================================================
 function defaultPdfOpts() {
-  return { conexiones: true, numeros: true, phantom: true, monitores: true, pa: true, red: false, rack: true, sala: true, leyenda: true, canales: true, mezclas: true, salidas: true, sistema: true, cables: true, notas: true };
+  return { conexiones: true, numeros: true, phantom: true, monitores: true, pa: true, red: false, rack: true, sala: true, leyenda: true, canales: true, mezclas: true, salidas: true, mangueras: true, sistema: true, cables: true, notas: true };
 }
 // Stage plot para bandas invitadas: el escenario con los canales y los monitores, la input list y las mezclas.
 // Sin el rack, la sala, el PA ni la red del templo, que a una banda que viene de afuera no le hacen falta.
 function guestPdfOpts() {
-  return { conexiones: false, numeros: true, phantom: true, monitores: true, pa: false, red: false, rack: false, sala: false, leyenda: true, canales: true, mezclas: true, salidas: false, sistema: false, cables: false, notas: true };
+  return { conexiones: false, numeros: true, phantom: true, monitores: true, pa: false, red: false, rack: false, sala: false, leyenda: true, canales: true, mezclas: true, salidas: false, mangueras: false, sistema: false, cables: false, notas: true };
 }
 const PDF_PRESETS = { equipo: ['Para el equipo', defaultPdfOpts], banda: ['Stage plot para bandas invitadas', guestPdfOpts] };
 UI.pdf = defaultPdfOpts();
 UI.pdfPreset = 'equipo';
 const PDF_PLAN_OPTS = [['conexiones', 'Conexiones (cables)'], ['numeros', 'Números de canal'], ['phantom', 'Marcas de +48V'], ['monitores', 'Monitores'], ['pa', 'Grupos de parlantes (C a H)'], ['red', 'Red Aurora (RDNet)'], ['rack', 'Rack detrás del escenario'], ['sala', 'Sala y cabina'], ['leyenda', 'Leyenda']];
-const PDF_PAGE_OPTS = [['canales', 'Lista de canales'], ['mezclas', 'Mezclas de monitores'], ['salidas', 'Salidas'], ['sistema', 'Sistema de sala'], ['cables', 'Largo estimado de cables'], ['notas', 'Notas']];
+const PDF_PAGE_OPTS = [['canales', 'Lista de canales'], ['mezclas', 'Mezclas de monitores'], ['salidas', 'Salidas'], ['mangueras', 'Mangueras y bocas'], ['sistema', 'Sistema de sala'], ['cables', 'Largo estimado de cables'], ['notas', 'Notas']];
 const PDF_LIBS = [
   ['https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js', 'https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js'],
   ['https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js', 'https://unpkg.com/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js'],
@@ -6708,6 +6747,19 @@ async function buildXlsx(opts) {
     table('Salidas', ['Sale por', 'M32', 'Mezcla', 'Va a'], rowsSalidas(), [20, 10, 24, 60],
       `Master L por la salida ${PA_OUTS[0]} y R por la ${PA_OUTS[1]} de la DL32: el archivo de conexiones no las indica (P-06); las pasó el equipo.`);
   }
+  if (opts.mangueras && snakePatch().list.length) {
+    const ws2 = table('Mangueras', ['Manguera', 'Color', 'Línea', 'DL32', 'Conectado'], rowsMangueras(), [22, 12, 12, 20, 34],
+      'Cada línea de cada manguera o boca de piso: a qué entrada o salida de la DL32 llega y qué tiene conectado.');
+    const byName = new Map(snakeList().map(f => [f.name, f]));
+    ws2.eachRow((row, i) => {
+      if (i < 4) return;
+      const f = byName.get(row.getCell(1).value);
+      if (!f) return;
+      const c = row.getCell(2);
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + snkHex(f).slice(1).toUpperCase() } };
+      c.font = { bold: true, color: { argb: snkDark(f) ? 'FF16191D' : 'FFFFFFFF' } };
+    });
+  }
   if (opts.sistema) {
     table('Sala - grupos', ['Grupo', 'Cajas', 'Dónde', 'Aurora', 'Dirección', 'Cable'], rowsGrupos(), [22, 22, 26, 24, 18, 26],
       'Del archivo de conexiones del templo. Audio: M32 > AES50 > DL32 > XLR Master L y R > AC26N > grupos C a H. Control: PC con Aurora > RDNet Control 2 > AC26N > parlantes. Lo pendiente no está documentado y no se completó.');
@@ -6718,7 +6770,7 @@ async function buildXlsx(opts) {
   const cbl = opts.cables ? cableRows() : null;
   if (cbl && cbl.length) {
     table('Largo de cables', ['Canal o salida', 'Fuente o monitor', 'En el escenario (m)', 'Total estimado (m)', 'Cable'],
-      cbl.map(r => [r.kind === 'in' ? String(r.n) : 'Out ' + r.n, r.name, r.stage, r.total, cableLenTxt(r)]), [14, 26, 18, 18, 14],
+      cbl.map(r => [cableKey(r), cableName(r), r.stage, r.total, cableLenTxt(r)]), [14, 26, 18, 18, 14],
       cableNote() + ' Total: ' + cableSummary(cbl) + '.', { 2: '0.0', 3: '0.0' });
   }
   const buf = await wb.xlsx.writeBuffer();
@@ -6730,7 +6782,7 @@ function rowsCanales() {
   for (const n of range(1, 32).concat(AUX_SOURCES.map(x => x.ch))) {
     const s = srcByCh(n);
     rows.push(s ? [chNum(n), s.name, TIPOS[s.type].label, s.cfg.model || '', s.needsPhantom ? 'Sí' : '', s.cfg.stand ? STANDS[s.cfg.stand] : '',
-      s.where === 'dl32' ? `DL32 · ${s.input}` : s.where === 'aux' ? `M32 atrás · ${auxJack(s.input, s.conn)}` : `M32 local · ${s.input}`,
+      s.where === 'dl32' ? `${snkOfSrc(s) ? snkVia(snkOfSrc(s)) + ' > ' : ''}DL32 · ${s.input}` : s.where === 'aux' ? `M32 atrás · ${auxJack(s.input, s.conn)}` : `M32 local · ${s.input}`,
       [s.mons.length > 6 ? s.mons.length + ' mezclas' : s.mons.map(k => 'M' + k).join(', '), s.sala ? '' : 'no va a la sala'].filter(Boolean).join(' · ')]
       : [n, 'Sin asignar', '', '', '', '', '', '']);
   }
@@ -6830,6 +6882,10 @@ async function buildPdf(opts) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(91, 99, 109);
     y += 4; doc.text(doc.splitTextToSize(pdfSafe(`Master L por la salida ${PA_OUTS[0]} y R por la ${PA_OUTS[1]} de la DL32: el archivo de conexiones no las indica (P-06); las pasó el equipo.`), W - 2 * MG), MG, y);
   }
+  if (opts.mangueras && snakePatch().list.length) {
+    section('Mangueras y bocas de piso', 30);
+    table(['Manguera', 'Color', 'Línea', 'DL32', 'Conectado'], rowsMangueras(), { 0: { cellWidth: 34, fontStyle: 'bold' }, 1: { cellWidth: 18 }, 2: { cellWidth: 20 } });
+  }
   if (opts.sistema) {
     section('Sistema de sala', 40);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(60, 66, 74);
@@ -6852,7 +6908,7 @@ async function buildPdf(opts) {
     y += 1.5;
     for (const ln of doc.splitTextToSize(pdfSafe(cableNote() + ' Total: ' + cableSummary(cbl) + '.'), W - 2 * MG)) { doc.text(ln, MG, y); y += 3.8; }
     y += 1;
-    table(['Canal o salida', 'Fuente o monitor', 'En el escenario', 'Total estimado', 'Cable'], cbl.map(r => [r.kind === 'in' ? String(r.n) : 'Out ' + r.n, r.name, fmtM(r.stage) + ' m', fmtM(r.total) + ' m', cableLenTxt(r)]),
+    table(['Canal o salida', 'Fuente o monitor', 'En el escenario', 'Total estimado', 'Cable'], cbl.map(r => [cableKey(r), cableName(r), fmtM(r.stage) + ' m', fmtM(r.total) + ' m', cableLenTxt(r)]),
       { 0: { cellWidth: 24 }, 4: { cellWidth: 22, fontStyle: 'bold' } });
   }
   const notes = (CFG.doc.notes || '').trim();
@@ -7871,6 +7927,135 @@ const SCENE_ACT = {
 // a un largo comercial común. Los inalámbricos y los bodies no llevan cable en el escenario.
 const CABLE_LENS = [3, 5, 10, 15, 20, 25, 30, 50];
 const roundCable = m => CABLE_LENS.find(l => l >= m - 1e-9) || null;
+// =====================================================================
+// Mangueras (ramales) y bocas de piso
+// =====================================================================
+// Son elementos del escenario con color, entradas y salidas. Los canales del escenario y los monitores
+// cableados se conectan a la más cercana que tenga lugar (o a la que elijas en el canal) y la manguera
+// lleva todo junto hasta la DL32. El color es el de la cinta con que se marca la manguera.
+const SNAKE_COLORS = {
+  rojo: ['Roja', '#e03131'], azul: ['Azul', '#1c7ed6'], verde: ['Verde', '#2f9e44'], amarillo: ['Amarilla', '#f2b705'],
+  naranja: ['Naranja', '#f76707'], violeta: ['Violeta', '#7048e8'], blanco: ['Blanca', '#f1f3f5'], negro: ['Negra', '#25262b'],
+  marron: ['Marrón', '#8d5524'], gris: ['Gris', '#868e96']
+};
+const SNAKE_MAX_IN = 24, SNAKE_MAX_OUT = 16;
+const hasPorts = f => !!(f && FIX_KINDS[f.kind] && FIX_KINDS[f.kind].ports);
+const snakeList = () => (CFG.fixtures || []).filter(hasPorts);
+const snkColor = f => SNAKE_COLORS[f.color] || SNAKE_COLORS.rojo;
+const snkHex = f => snkColor(f)[1];
+const snkDark = f => ['amarillo', 'blanco', 'gris'].includes(f.color);
+function snkNextColor() {
+  const used = new Set(snakeList().map(f => f.color));
+  return Object.keys(SNAKE_COLORS).find(k => !used.has(k)) || 'rojo';
+}
+const snkKindLabel = f => (f.kind === 'cajapiso' ? 'Boca' : 'Manguera');
+// Qué va por cada manguera: se calcula a partir de las posiciones, así acompaña cada cambio del plano
+let SNK_MEMO = { cfg: null, key: '', val: null };
+function snakePatch() {
+  const list = snakeList().filter(f => f.pos);
+  const ins = DL_SOURCES.filter(s => !s.tx && s.inst.pos);
+  const outs = BUSES.filter(b => ['piso', 'inear'].includes(b.kind) && b.mon.pos);
+  const key = JSON.stringify([list.map(f => [f.id, f.pos, f.ins, f.outs]), ins.map(s => [s.id, s.ch, s.inst.pos, s.inst.xf, s.cfg.sn]), outs.map(b => [b.id, b.n, b.mon.pos, b.mon.sn])]);
+  if (SNK_MEMO.cfg === CFG && SNK_MEMO.key === key && SNK_MEMO.val) return SNK_MEMO.val;
+  const box = new Map(list.map(f => [f.id, { f, ins: [], outs: [] }]));
+  const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  const fill = (items, cap, arr, manual, point) => {
+    const rest = [];
+    items.forEach((it, order) => {
+      const m = manual(it);
+      if (m === 'dl32') return;
+      const sn = m ? box.get(m) : null;
+      if (sn && sn[arr].length < sn.f[cap]) sn[arr].push(it);
+      else rest.push([it, order]);
+    });
+    const pairs = [];
+    for (const [it, order] of rest) {
+      const p = point(it);
+      if (p) for (const sn of box.values()) if (sn.f[cap] > 0) pairs.push([dist(p, sn.f.pos), order, it, sn]);
+    }
+    pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const done = new Set();
+    for (const [, , it, sn] of pairs) {
+      if (done.has(it) || sn[arr].length >= sn.f[cap]) continue;
+      sn[arr].push(it); done.add(it);
+    }
+  };
+  fill(ins, 'ins', 'ins', s => s.cfg.sn, s => srcAnchor(s));
+  fill(outs, 'outs', 'outs', b => b.mon.sn, b => b.mon.pos);
+  const src = new Map(), bus = new Map();
+  for (const sn of box.values()) {
+    sn.ins.sort((a, z) => a.ch - z.ch).forEach((s, k) => src.set(s.id, { f: sn.f, line: k + 1 }));
+    sn.outs.sort((a, z) => a.n - z.n).forEach((b, k) => bus.set(b.id, { f: sn.f, line: k + 1 }));
+  }
+  const val = { list: [...box.values()], src, bus };
+  SNK_MEMO = { cfg: CFG, key, val };
+  return val;
+}
+const snkOfSrc = s => (s ? snakePatch().src.get(s.id) || null : null);
+const snkOfBus = b => (b ? snakePatch().bus.get(b.id) || null : null);
+const snkVia = v => `${v.f.name} · ${v.line}`;
+// Patch completo, línea por línea (para el PDF y el Excel)
+function rowsMangueras() {
+  const rows = [];
+  for (const sn of snakePatch().list) {
+    const f = sn.f, cn = snkColor(f)[0];
+    for (let k = 1; k <= f.ins; k++) { const s = sn.ins[k - 1]; rows.push([f.name, cn, `Entrada ${k}`, s ? `DL32 · entrada ${s.input}` : '', s ? `${s.ch} · ${s.name}` : 'Libre']); }
+    for (let k = 1; k <= f.outs; k++) { const b = sn.outs[k - 1]; rows.push([f.name, cn, `Salida ${k}`, b ? `DL32 · salida ${b.n}` : '', b ? `M${b.n} · ${b.label}` : 'Libre']); }
+  }
+  return rows;
+}
+function snkUsage(sn) {
+  const f = sn.f;
+  return `${f.ins} ${f.ins === 1 ? 'entrada' : 'entradas'} (${sn.ins.length} en uso) · ${f.outs} ${f.outs === 1 ? 'salida' : 'salidas'} (${sn.outs.length} en uso)`;
+}
+function snkSwatch(f) { return `<span class="snk-sw" style="--sk:${snkHex(f)}" aria-hidden="true"></span>`; }
+const SNAKE_SHEETS = {
+  snakes() {
+    const P = snakePatch(), list = snakeList();
+    let h = head('Mangueras y bocas de piso', 'Escenario');
+    h += '<p class="info">Cada manguera o boca tiene su color, entradas y salidas. Los canales del escenario y los monitores se conectan solos a la más cercana que tenga lugar; en cada canal o monitor lo podés cambiar. La manguera lleva todo junto hasta la DL32.</p>';
+    h += '<div class="acts"><button class="btn primary" id="snk-add" data-act="fixadd" data-arg="manguera">+ Manguera</button><button class="btn" id="snk-addbox" data-act="fixadd" data-arg="cajapiso">+ Boca de piso</button></div>';
+    if (!list.length) h += '<p class="note empty">Todavía no hay mangueras. Agregá una: aparece en el medio del escenario y la arrastrás hasta su lugar.</p>';
+    else {
+      h += '<div class="rows">' + P.list.map(sn => {
+        const f = sn.f, lines = sn.ins.map((s, k) => `${k + 1} ${s.name}`).concat(sn.outs.map((b, k) => `Out ${k + 1} M${b.n}`));
+        return `<div class="lrow snk-row"><div><b>${snkSwatch(f)}${esc(f.name)}</b><span>${esc(snkUsage(sn))}</span>${lines.length ? `<span class="snk-lines">${esc(lines.join(' · '))}</span>` : ''}</div><div class="acts"><button class="btn sm" id="snk-ed-${esc(f.id)}" data-act="sheet" data-arg="editfix:${esc(f.id)}">Editar</button><button class="btn sm" id="snk-mv-${esc(f.id)}" data-act="fixmove" data-arg="${esc(f.id)}">Ubicar</button><button class="btn sm ghost" id="snk-del-${esc(f.id)}" data-act="fixdel" data-arg="${esc(f.id)}">Quitar</button></div></div>`;
+      }).join('') + '</div>';
+      const direct = DL_SOURCES.filter(s => !s.tx && s.inst.pos && !P.src.has(s.id));
+      if (direct.length) h += `<p class="note">Van directo a la DL32: ${esc(listJoin(direct.map(s => `${s.ch} ${s.name}`), 8))}.${direct.some(s => s.cfg.sn !== 'dl32') ? ' No entran en ninguna manguera: agregá entradas o una manguera más.' : ''}</p>`;
+      const unplaced = DL_SOURCES.filter(s => !s.tx && !s.inst.pos).length;
+      if (unplaced) h += `<p class="note">${unplaced === 1 ? '1 canal no está ubicado en el escenario: cuando lo ubiques, se conecta a una manguera.' : unplaced + ' canales no están ubicados en el escenario: cuando los ubiques, se conectan a una manguera.'}</p>`;
+    }
+    h += '<div class="acts"><button class="btn ghost" data-act="close">Cerrar</button></div>';
+    return h;
+  }
+};
+// Elegir la manguera en el editor del canal o del monitor
+function snkSelect(id, cur, current, cap) {
+  const P = snakePatch(), list = P.list;
+  if (!list.length) return '';
+  const used = sn => (cap === 'ins' ? sn.ins.length : sn.outs.length);
+  const opts = [['', `Automática${current ? ` (ahora: ${snkVia(current)})` : ' (ahora: directo a la DL32)'}`], ['dl32', 'Directo a la DL32']]
+    .concat(list.filter(sn => sn.f[cap] > 0).map(sn => [sn.f.id, `${sn.f.name} · ${sn.f[cap]} ${cap === 'ins' ? 'entradas' : 'salidas'}, ${Math.max(0, sn.f[cap] - used(sn))} libres`]));
+  return `<div class="fld"><label for="${id}">Manguera o boca</label><select class="inp" id="${id}">${optList(opts, cur || '')}</select></div>`;
+}
+function snkRead(id) {
+  const el = document.getElementById(id);
+  if (!el) return undefined;
+  const v = el.value;
+  return v === 'dl32' || snakeList().some(f => f.id === v) ? v : undefined;
+}
+// Campos de color, entradas y salidas en el editor del elemento
+function snkFixFields(f) {
+  const P = snakePatch(), sn = P.list.find(x => x.f.id === f.id);
+  const nums = (a, b) => range(a, b).map(n => [n, String(n)]);
+  let h = `<fieldset class="fld"><legend>Conexiones</legend><div class="fld"><label for="ef-color">Color de la cinta</label><select class="inp" id="ef-color">${optList(Object.entries(SNAKE_COLORS).map(([k, [l]]) => [k, l]), f.color)}</select></div>`;
+  h += `<div class="fld2"><div class="fld"><label for="ef-ins">Entradas</label><select class="inp" id="ef-ins">${optList(nums(0, SNAKE_MAX_IN), f.ins)}</select></div><div class="fld"><label for="ef-outs">Salidas</label><select class="inp" id="ef-outs">${optList(nums(0, SNAKE_MAX_OUT), f.outs)}</select></div></div>`;
+  if (sn && (sn.ins.length || sn.outs.length)) {
+    h += `<ul class="mv-list">${sn.ins.map((s, k) => `<li><span class="mono">In ${k + 1}</span> ${s.ch} · ${esc(s.name)}</li>`).join('')}${sn.outs.map((b, k) => `<li><span class="mono">Out ${k + 1}</span> M${b.n} · ${esc(b.label)}</li>`).join('')}</ul>`;
+  } else h += '<p class="note">Todavía no tiene nada conectado. Se conectan solos los canales y monitores que estén más cerca.</p>';
+  return h + '</fieldset>';
+}
 function cableRows() {
   const g = stageGeom();
   if (!g.measured) return null;
@@ -7880,15 +8065,25 @@ function cableRows() {
     const st = roundM(meters(x, y)), tot = roundM(st + slack + (rack || 0));
     return { kind, n, name, stage: st, total: tot, len: roundCable(tot) };
   };
-  const out = [];
+  const out = [], P = snakePatch();
+  // Por manguera: del instrumento a la manguera; la manguera se mide aparte hasta la DL32
+  const leg = (kind, n, name, a, v) => {
+    const st = roundM((Math.abs(a[0] - v.f.pos[0]) + Math.abs(a[1] - v.f.pos[1])) / g.s), tot = roundM(st + slack);
+    return { kind, n, name, stage: st, total: tot, len: roundCable(tot), via: snkVia(v) };
+  };
   for (const src of DL_SOURCES) {
     if (src.tx || !src.inst.pos) continue;
-    const a = srcAnchor(src);
-    if (a) out.push(row('in', src.ch, src.name, a[0], a[1]));
+    const a = srcAnchor(src), v = P.src.get(src.id);
+    if (a) out.push(v ? leg('in', src.ch, src.name, a, v) : row('in', src.ch, src.name, a[0], a[1]));
   }
   for (const b of BUSES) {
     if (!b.mon.pos || !['piso', 'inear'].includes(b.kind)) continue;
-    out.push(row('out', b.n, `M${b.n} · ${b.label}`, b.mon.pos[0], b.mon.pos[1]));
+    const v = P.bus.get(b.id);
+    out.push(v ? leg('out', b.n, `M${b.n} · ${b.label}`, b.mon.pos, v) : row('out', b.n, `M${b.n} · ${b.label}`, b.mon.pos[0], b.mon.pos[1]));
+  }
+  for (const sn of P.list) {
+    if (!sn.ins.length && !sn.outs.length) continue;
+    out.push(Object.assign(row('snk', '', `${sn.f.name} (${sn.f.ins}×${sn.f.outs})`, sn.f.pos[0], sn.f.pos[1]), { color: sn.f.color }));
   }
   return out;
 }
@@ -7908,15 +8103,17 @@ function cableSkipped() {
 function cableSummary(rows) {
   const c = {};
   let over = 0;
-  for (const r of rows) { if (r.len) c[r.len] = (c[r.len] || 0) + 1; else over++; }
+  for (const r of rows) { if (r.kind === 'snk') continue; if (r.len) c[r.len] = (c[r.len] || 0) + 1; else over++; }
   const parts = CABLE_LENS.filter(l => c[l]).map(l => `${c[l]} de ${l} m`);
   if (over) parts.push(`${over} de más de 50 m`);
   return listJoin(parts);
 }
 const cableLenTxt = r => (r.len ? `${r.len} m` : 'más de 50 m');
+const cableKey = r => (r.kind === 'in' ? String(r.n) : r.kind === 'snk' ? 'Manguera' : 'Out ' + r.n);
+const cableName = r => (r.via ? `${r.name} > ${r.via}` : r.name);
 function cableNote() {
   const rk = CFG.cables.rack;
-  return `Estimación del simulador, no un relevamiento (los largos reales están pendientes, P-07). Cada recorrido se mide en ángulo recto por el piso, desde el instrumento hasta el fondo del escenario a la altura de la DL32${rk === null ? '. Todavía no se sumó el tramo hasta el rack: cargalo para que el total lo incluya' : `, más ${fmtM(rk)} m hasta el rack`}, y se suma una holgura de ${fmtM(CFG.cables.slack)} m por cable. Se redondea hacia arriba a un largo comercial común.`;
+  return `Estimación del simulador, no un relevamiento (los largos reales están pendientes, P-07). Cada recorrido se mide en ángulo recto por el piso, desde el instrumento hasta el fondo del escenario a la altura de la DL32${rk === null ? '. Todavía no se sumó el tramo hasta el rack: cargalo para que el total lo incluya' : `, más ${fmtM(rk)} m hasta el rack`}, y se suma una holgura de ${fmtM(CFG.cables.slack)} m por cable. Se redondea hacia arriba a un largo comercial común.${snakeList().length ? ' Lo que va por una manguera o boca se mide solo hasta ella, y la manguera se mide aparte hasta la DL32.' : ''}`;
 }
 const CABLE_SHEETS = {
   cables() {
@@ -7934,9 +8131,11 @@ const CABLE_SHEETS = {
     if (!rows.length) h += '<p class="note">No hay instrumentos con cable ni monitores ubicados en el escenario.</p>';
     else {
       h += `<p class="hs">${esc(cableSummary(rows))}</p>`;
-      const tr = r => `<tr><td class="mono">${r.kind === 'in' ? r.n : 'Out ' + r.n}</td><td>${esc(r.name)}</td><td class="mono cb-st">${fmtM(r.stage)} m</td><td class="mono">${fmtM(r.total)} m</td><td class="mono"><b>${cableLenTxt(r)}</b></td></tr>`;
+      const tr = r => `<tr><td class="mono">${r.kind === 'snk' ? snkSwatch({ color: r.color }) : r.kind === 'in' ? r.n : 'Out ' + r.n}</td><td>${esc(r.name)}${r.via ? `<small class="cb-via">por ${esc(r.via)}</small>` : ''}</td><td class="mono cb-st">${fmtM(r.stage)} m</td><td class="mono">${fmtM(r.total)} m</td><td class="mono"><b>${cableLenTxt(r)}</b></td></tr>`;
       const tbl = (cap, list) => (list.length ? `<div class="tbl"><table><caption>${cap}</caption><thead><tr><th>${list[0].kind === 'in' ? 'Canal' : 'Salida'}</th><th>${list[0].kind === 'in' ? 'Fuente' : 'Monitor'}</th><th class="cb-st">En el escenario</th><th>Total</th><th>Cable</th></tr></thead><tbody>${list.map(tr).join('')}</tbody></table></div>` : '');
-      h += tbl('Entradas: del instrumento a la DL32', rows.filter(r => r.kind === 'in')) + tbl('Salidas: de la DL32 al monitor', rows.filter(r => r.kind === 'out'));
+      h += tbl('Entradas: del instrumento a la DL32 o a su manguera', rows.filter(r => r.kind === 'in')) + tbl('Salidas: de la DL32 o la manguera al monitor', rows.filter(r => r.kind === 'out'));
+      const sk = rows.filter(r => r.kind === 'snk');
+      if (sk.length) h += `<div class="tbl"><table><caption>Mangueras: de la manguera a la DL32</caption><thead><tr><th></th><th>Manguera</th><th class="cb-st">En el escenario</th><th>Total</th><th>Largo</th></tr></thead><tbody>${sk.map(tr).join('')}</tbody></table></div>`;
     }
     const sk = cableSkipped();
     if (sk.length) h += `<p class="note">No entran en la cuenta: ${esc(sk.join('; '))}.</p>`;
@@ -12149,7 +12348,7 @@ const BASE_SHEETS = {
     return h;
   }
 };
-const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS, MOVE_SHEETS);
+const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS, MOVE_SHEETS, SNAKE_SHEETS);
 function sheetForTap(a) {
   if (a.startsWith('src:')) return { type: 'src', id: a.slice(4) };
   if (a.startsWith('inst:')) {
