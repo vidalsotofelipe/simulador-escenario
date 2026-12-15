@@ -1212,6 +1212,10 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
 .mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
 .mr-link { word-break: break-all; font-size: 12.5px; }
+/* Mover un instrumento de canal */
+.mv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mv-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
+.mv-list .mono { min-width: 64px; font-weight: 600; }
 /* Color de canal como en la pantallita de la M32 */
 .scrib.col { background: var(--sc); color: #121513; }
 .scrib.col.inv { background: #0b0d0c; color: var(--sc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 40%, transparent); }
@@ -5864,7 +5868,7 @@ function instCard(inst) {
   else h += `<button class="btn sm primary" id="place-${inst.id}" data-act="r-place" data-arg="${inst.id}">Ubicar en el escenario</button>`;
   h += '</div><ul class="chl">';
   for (const c of inst.ch) h += chRow(c, srcs.find(x => x.id === c.id));
-  h += `</ul><div class="icard-a"><button class="btn sm" id="einst-${inst.id}" data-act="r-editinst" data-arg="${inst.id}">Editar</button><button class="btn sm" id="addch-${inst.id}" data-act="r-addch" data-arg="${inst.id}" aria-label="Agregar un canal a ${esc(inst.name)}">+ Canal</button><button class="btn sm ghost" id="delinst-${inst.id}" data-act="r-delinst" data-arg="${inst.id}">Quitar</button></div></article>`;
+  h += `</ul><div class="icard-a"><button class="btn sm" id="einst-${inst.id}" data-act="r-editinst" data-arg="${inst.id}">Editar</button><button class="btn sm" id="addch-${inst.id}" data-act="r-addch" data-arg="${inst.id}" aria-label="Agregar un canal a ${esc(inst.name)}">+ Canal</button>${inst.where !== 'aux' && inst.ch.some(c => c.n) ? `<button class="btn sm" id="mvinst-${inst.id}" data-act="r-moveinst" data-arg="${inst.id}" aria-label="Mover ${esc(inst.name)} a otro canal">Mover</button>` : ''}<button class="btn sm ghost" id="delinst-${inst.id}" data-act="r-delinst" data-arg="${inst.id}">Quitar</button></div></article>`;
   return h;
 }
 function chRow(c, s) {
@@ -5996,7 +6000,7 @@ const RIDER_SHEETS = {
     let h = head('Editar canal', `${s ? chTxt(s.ch) + ' · ' : ''}${inst.name}`) + `<form class="form" data-form="ch" data-id="${c.id}">
 <div class="fld2 fld-n"><div class="fld"><label for="ec-n">${aux ? 'Entrada' : 'Canal'}</label><select class="inp" id="ec-n">${optList(nums.map(n => [n, aux ? 'Aux ' + auxN(n) : String(n)]), c.n)}</select></div>
 <div class="fld"><label for="ec-name">Nombre</label><input class="inp" id="ec-name" type="text" maxlength="40" value="${esc(c.name)}" data-autofocus></div></div>
-${aux ? `<div class="fld"><label for="ec-conn">Conector</label><select class="inp" id="ec-conn">${optList([['trs', 'Plug 1/4" (TRS) · AUX IN 1 a 6'], ['rca', 'RCA · solo Aux 5 y 6']], c.conn || 'trs')}</select></div><p class="note">El RCA comparte las entradas 5 y 6: si elegís RCA, el canal queda en Aux 5 o Aux 6. Con un plug enchufado en esa entrada, el RCA no suena.</p>` : `<p class="note">Solo aparecen los canales libres del ${inst.where === 'local' ? 'lado de la cabina' : 'lado del escenario'}.</p>`}
+${aux ? `<div class="fld"><label for="ec-conn">Conector</label><select class="inp" id="ec-conn">${optList([['trs', 'Plug 1/4" (TRS) · AUX IN 1 a 6'], ['rca', 'RCA · solo Aux 5 y 6']], c.conn || 'trs')}</select></div><p class="note">El RCA comparte las entradas 5 y 6: si elegís RCA, el canal queda en Aux 5 o Aux 6. Con un plug enchufado en esa entrada, el RCA no suena.</p>` : `<p class="note">Solo aparecen los canales libres del ${inst.where === 'local' ? 'lado de la cabina' : 'lado del escenario'}. Para llevarlo a un canal ocupado y correr los demás: <button type="button" class="linkbtn" id="ec-move" data-act="r-moveinst" data-arg="${inst.id}">Mover${inst.ch.length > 1 ? ' el instrumento' : ''}…</button></p>`}
 <div class="fld"><label for="ec-type">Equipo</label><select class="inp" id="ec-type">${optList(Object.entries(TIPOS).map(([k, t]) => [k, t.label + (t.phantom ? ' · lleva +48V' : '')]), c.type)}</select></div>
 <div class="fld"><label for="ec-model">Modelo <span class="opt">(opcional)</span></label><input class="inp" id="ec-model" type="text" maxlength="60" value="${esc(c.model)}" placeholder="Ej.: Shure SM58"></div>
 <div class="fld2"><div class="fld"><label for="ec-stand">Pie</label><select class="inp" id="ec-stand">${optList(Object.entries(STANDS), c.stand)}</select></div>
@@ -6103,6 +6107,93 @@ function saveInstForm(id) {
   const closed = cfgChanged(true);
   toast('ok', `Cambios aplicados en ${inst.name}.${moved ? (inst.where === 'aux' ? ` Entra por ${chRange(SOURCES.filter(x => x.instId === inst.id).map(x => x.ch))}, atrás de la M32.` : ` Sus canales pasaron al ${rangesText(SOURCES.filter(x => x.instId === inst.id).map(x => x.ch))}${moved && inst.where !== 'aux' ? ', porque ese bloque es del otro lado o venían de una entrada auxiliar' : ''}.`) : ''}${closedNote(closed)}`);
 }
+// ---------------- Mover un instrumento a otro número de canal ----------------
+// Se lleva el instrumento (todos sus canales juntos) al número elegido y lo que está en el medio
+// se corre los lugares que hagan falta, como insertar en una lista. No se borra nada.
+function planMove(inst, t) {
+  const mine = inst.ch.filter(c => c.n && c.n <= 32).sort((a, z) => a.n - z.n), k = mine.length;
+  if (!k || inst.where === 'aux') return { ok: false, why: 'no se puede mover' };
+  if (!Number.isInteger(t) || t < 1 || t + k - 1 > 32) return { ok: false, why: 'no entra' };
+  const a = mine[0].n, last = mine[k - 1].n, lo = Math.min(t, a), hi = Math.max(t + k - 1, last);
+  const bw = blockWhere(CFG);
+  for (let b = blockOf(lo); b <= blockOf(hi); b++) if (bw[b] && bw[b] !== inst.where) return { ok: false, why: inst.where === 'local' ? 'pasa por canales del escenario' : 'pasa por canales de la cabina' };
+  const at = new Map();
+  for (const i of CFG.inst) if (i.where !== 'aux') for (const c of i.ch) if (c.n >= lo && c.n <= hi) at.set(c.n, { i, c });
+  const slots = [];
+  for (let n = lo; n <= hi; n++) slots.push(at.get(n) || null);
+  const rest = slots.filter(x => !x || x.i !== inst);
+  rest.splice(t - lo, 0, ...mine.map(c => ({ i: inst, c })));
+  const next = new Map();
+  rest.forEach((x, j) => { if (x) next.set(x.c, lo + j); });
+  if (mine.every(c => next.get(c) === c.n)) return { ok: false, same: true, why: 'está acá' };
+  // Ningún otro instrumento que tenga sus canales seguidos puede quedar partido
+  for (const i of CFG.inst) {
+    if (i === inst || i.where === 'aux') continue;
+    const ns = i.ch.filter(c => c.n && c.n <= 32);
+    if (ns.length < 2) continue;
+    const before = ns.map(c => c.n).sort((x, y) => x - y);
+    if (before[before.length - 1] - before[0] !== before.length - 1) continue;
+    const after = ns.map(c => (next.has(c) ? next.get(c) : c.n)).sort((x, y) => x - y);
+    if (after[after.length - 1] - after[0] !== after.length - 1) return { ok: false, why: 'separaría ' + i.name };
+  }
+  const owner = new Map([...at.values()].map(x => [x.c, x.i])), changes = [];
+  for (const [c, n] of next) if (c.n !== n) changes.push({ i: owner.get(c), c, from: c.n, to: n });
+  changes.sort((x, y) => x.from - y.from);
+  return { ok: true, next, changes, k };
+}
+function moveRange(inst) {
+  const ns = inst.ch.filter(c => c.n && c.n <= 32).map(c => c.n).sort((a, z) => a - z);
+  return ns.length ? (ns.length === 1 ? 'canal ' + ns[0] : 'canales ' + rangesText(ns)) : 'sin número';
+}
+const MOVE_SHEETS = {
+  moveinst(o) {
+    const inst = instById(o.id);
+    if (!inst || inst.where === 'aux') return head('Mover', 'Rider técnico') + '<p class="info">Este instrumento ya no está en el rider o no se puede mover.</p>';
+    const mine = inst.ch.filter(c => c.n && c.n <= 32).sort((a, z) => a.n - z.n), k = mine.length, a = mine.length ? mine[0].n : 1;
+    const to = Number.isInteger(o.to) ? o.to : a;
+    let h = head('Mover a otro canal', `${inst.name} · ${moveRange(inst)}`);
+    h += `<p class="info">${k > 1 ? `Elegí desde qué canal querés que empiece: son ${k} canales y van juntos. Lo que está en el medio se corre los lugares que haga falta.` : 'Elegí a qué canal lo querés llevar. Lo que está en el medio se corre un lugar.'} No se borra nada.</p>`;
+    const opts = [];
+    for (let n = 1; n <= 32; n++) {
+      const s = srcByCh(n), p = planMove(inst, n);
+      const here = s ? (s.instId === inst.id ? `${s.name} (está acá)` : s.name) : 'libre';
+      if (!p.ok && !p.same && /^pasa por|^no entra/.test(p.why) && !(s && s.instId === inst.id)) continue;
+      opts.push(`<option value="${n}"${n === to ? ' selected' : ''}${p.ok || p.same ? '' : ' disabled'}>${n} · ${esc(here)}${p.ok || p.same ? '' : ` — ${esc(p.why)}`}</option>`);
+    }
+    h += `<div class="fld"><label for="mv-to">Llevar al canal</label><select class="inp" id="mv-to">${opts.join('')}</select></div>`;
+    const p = planMove(inst, to);
+    if (p.ok) {
+      const lines = p.changes.slice(0, 14).map(x => `<li><span class="mono">${x.from} → ${x.to}</span> ${esc(x.c.name)}${x.i === inst ? ' <span class="pill ok">el que movés</span>' : ''}</li>`).join('');
+      h += `<h3 class="hs">Cómo queda</h3><ul class="mv-list">${lines}${p.changes.length > 14 ? `<li class="note">y ${p.changes.length - 14} más</li>` : ''}</ul>`;
+      const notes = [];
+      if ((CFG.scenes || []).length) notes.push('Las escenas guardadas se cargan por número de canal: después de mover, revisalas.');
+      if (REAL.count()) notes.push('El audio cargado en los canales queda en su número, como las pistas de una grabación.');
+      if (notes.length) h += `<p class="note">${notes.map(esc).join(' ')}</p>`;
+    } else if (!p.same) h += `<p class="note">No se puede llevar ahí: ${esc(p.why)}.</p>`;
+    h += `<div class="acts"><button class="btn primary" id="mv-go" data-act="r-movego" data-arg="${inst.id}"${p.ok ? '' : ' disabled'}>Mover</button><button class="btn ghost" data-act="close">Cancelar</button></div>`;
+    return h;
+  }
+};
+const MOVE_ACT = {
+  'r-moveinst'(id) { const inst = instById(id); if (inst) openSheet({ type: 'moveinst', id }); },
+  'r-movego'(id) {
+    const inst = instById(id), o = UI.sheet;
+    if (!inst || !o || o.type !== 'moveinst') return;
+    const p = planMove(inst, o.to);
+    if (!p.ok) return;
+    for (const [c, n] of p.next) c.n = n;
+    const others = uniq(p.changes.filter(x => x.i && x.i !== inst).map(x => x.i.name));
+    UI.sheet = null; UI.flash = inst.id;
+    const closed = cfgChanged(true);
+    toast('ok', `${inst.name} quedó en el ${moveRange(inst)}.${others.length ? ` Se corrieron: ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` y ${others.length - 5} más` : ''}.` : ''}${closedNote(closed)}`);
+  }
+};
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t || t.id !== 'mv-to' || !UI.sheet || UI.sheet.type !== 'moveinst') return;
+  UI.sheet.to = parseInt(t.value, 10);
+  renderSheet(); refocus('mv-to');
+});
 // Vista previa del color mientras se edita el canal
 function ecPreview() {
   const pv = document.getElementById('ec-scprev');
@@ -11942,7 +12033,7 @@ const BASE_SHEETS = {
     return h;
   }
 };
-const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS);
+const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS, MOVE_SHEETS);
 function sheetForTap(a) {
   if (a.startsWith('src:')) return { type: 'src', id: a.slice(4) };
   if (a.startsWith('inst:')) {
@@ -12130,7 +12221,7 @@ const BASE_ACT = {
   zoom(d) { UI.zoom = clamp(Math.round((UI.zoom + parseFloat(d)) * 10) / 10, 1, 2.5); renderPlan(); },
   gochan(c) { c = +c; UI.view = 'consola'; UI.ctab = 'canales'; UI.cpage = 'entrada'; UI.layer = Math.floor((c - 1) / 8); UI.selCh = c; UI.sheet = null; if (UI.planFull) { UI.planFull = false; leaveNativeFs(); } render(); toTop(); }
 };
-const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT, MR_ACT);
+const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT, MR_ACT, MOVE_ACT);
 
 // ---------------- Eventos ----------------
 function paintFader(f, key) {
