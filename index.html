@@ -1206,6 +1206,12 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .dy-leg .lg-over { background: #e07a10; } .dy-leg .lg-out { background: var(--ok); }
 .dy-n { margin: 0; }
 .toy.dyn .seg { display: flex; flex-wrap: wrap; }
+/* Mis riders */
+.mr-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; padding: 10px 12px; margin: 0 0 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.mr-bar .mr-t { display: grid; gap: 2px; min-width: 0; }
+.mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
+.mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
+.mr-link { word-break: break-all; font-size: 12.5px; }
 
 </style>
 <div class="app" id="app">
@@ -5907,6 +5913,7 @@ function renderRider() {
   const unplaced = unplacedList().length, cap = MAX_MONS;
   const st = SOURCES.filter(x => x.where === 'dl32'), lo = SOURCES.filter(x => x.where === 'local'), ax = SOURCES.filter(x => x.where === 'aux');
   let h = `<div class="hero sm"><span class="eyebrow">Tu escenario</span><h1>Rider técnico</h1><p>${SOURCES.length === 1 ? '1 canal' : SOURCES.length + ' canales'} · ${NB === 1 ? '1 mezcla' : NB + ' mezclas'}${unplaced ? ` · ${unplaced} sin ubicar` : ''}. Cada canal tiene su número fijo, como en el rider. Agregá o sacá instrumentos, editá cada canal y después ubicalos en el escenario.</p></div>`;
+  h += mrBar();
   if (!ORIGIN_SEEN) h += `<div class="origin" role="note"><p><b>Del rider de la iglesia (rider jjlast):</b> los números y nombres de los canales y de las mezclas.</p><p><b>Del archivo de conexiones del templo:</b> el sistema de sala. La DL32 manda Master L y R al procesador AC26N, que alimenta los grupos de parlantes C a H. Cada dato lleva su estado: confirmado, deducido, provisional o pendiente.</p><p><b>Sugerido por el simulador:</b> qué equipo usa cada canal, si entra en el escenario o en la cabina, el tipo de cada mezcla y lo que pide, y dónde está cada cosa en el plano. Revisalo y cambialo con lo real. La forma y las medidas del escenario no están en ningún archivo: las cargás vos.</p><button class="btn sm" id="origin-ok" data-act="r-originok">Entendido</button></div>`;
   h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
   h += chanGrid();
@@ -6576,6 +6583,14 @@ function loadConfig() {
   BASE_CFG = normalizeConfig(emb || defaultConfig());
   BASE_JSON = JSON.stringify(BASE_CFG);
   BASE_HASH = hashStr(BASE_JSON);
+  const mine = mrActive();
+  if (mine) { UI.myRider = mine.id; UI.draft = null; return normalizeConfig(mine.cfg); }
+  UI.myRider = null;
+  return teamCfg();
+}
+// El rider del equipo, con los cambios sin guardar de este navegador si los hay
+function teamCfg() {
+  UI.draft = null;
   let d = null;
   try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
   if (d && d.cfg) {
@@ -6589,11 +6604,13 @@ function loadConfig() {
 function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* almacenamiento no disponible */ } }
 function saveDraftNow() {
   clearTimeout(draftTimer);
+  if (UI.myRider) { mrFlush(); return; }
   const j = JSON.stringify(CFG);
   if (j === BASE_JSON) { clearDraft(); return; }
   try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ base: BASE_HASH, cfg: CFG })); } catch (e) { /* almacenamiento no disponible */ }
 }
 function saveDraft() {
+  if (UI.myRider) { mrAutosave(); renderSaveBar(); return; }
   const same = JSON.stringify(CFG) === BASE_JSON;
   UI.draft = same ? null : (UI.draft || { newer: false });
   clearTimeout(draftTimer);
@@ -6610,6 +6627,13 @@ function canSaveTeam() { return !!CAPS.artifact && UI.canSave !== false; }
 function renderSaveBar() {
   const el = document.getElementById('savebar');
   if (!el) return;
+  if (UI.myRider) {
+    const e = mrActive();
+    if (!e || !canSaveTeam() || JSON.stringify(CFG) === BASE_JSON) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = `<div class="sb-in"><span class="sb-t">${esc(UI.saving ? 'Guardando para el equipo…' : `Estás en «${e.name}», de Mis riders. Para que lo vea todo el equipo, guardalo para el equipo.`)}</span><span class="acts"><button class="btn sm primary" id="sb-save" data-act="saveteam"${UI.saving ? ' disabled' : ''}>Guardar para el equipo</button></span></div>`;
+    return;
+  }
   if (!UI.draft) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const can = canSaveTeam();
@@ -6681,6 +6705,318 @@ const PERSIST_ACT = {
     toast('ok', `Volviste a la versión del equipo.${closedNote(closed)}`);
   }
 };
+
+// =====================================================================
+// Mis riders: varios riders guardados en este navegador, en un archivo o en un link
+// =====================================================================
+// El rider abierto puede ser el del equipo (el que viene en la página) o uno de «Mis riders».
+// Cada cambio en un rider propio se guarda solo, en este navegador. El archivo y el link sirven
+// para no perderlo (otro teléfono, datos borrados) y para pasárselo a otra persona.
+const MR_KEY = 'simesc.misriders.v1', MR_MAX = 30, MR_TEXT_MAX = 2000000;
+let MR = { active: null, list: [] }, mrTimer = null, mrWarned = false;
+UI.myRider = null; UI.mrLink = null;
+(function mrLoad() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(MR_KEY) || 'null'); } catch (e) { o = null; }
+  if (!o || !Array.isArray(o.list)) return;
+  MR.list = o.list.filter(x => x && typeof x.id === 'string' && /^[\w-]{1,40}$/.test(x.id) && x.cfg && typeof x.cfg === 'object').slice(0, MR_MAX)
+    .map(x => ({ id: x.id, name: mrName(x.name), at: typeof x.at === 'number' ? x.at : Date.now(), cfg: x.cfg }));
+  MR.active = MR.list.some(x => x.id === o.active) ? o.active : null;
+})();
+function mrName(s) { s = String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60); return s || 'Rider sin nombre'; }
+function mrGet(id) { return MR.list.find(x => x.id === id) || null; }
+function mrActive() { return MR.active ? mrGet(MR.active) : null; }
+function mrCurName() { const e = mrActive(); return e ? e.name : mrName(CFG && CFG.doc && CFG.doc.title); }
+function mrWhen(at) {
+  const d = new Date(at);
+  if (isNaN(d)) return '';
+  try { return d.toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return d.toISOString().slice(0, 16).replace('T', ' '); }
+}
+function mrStore() {
+  try { localStorage.setItem(MR_KEY, JSON.stringify({ active: MR.active, list: MR.list })); mrWarned = false; return true; }
+  catch (e) {
+    if (!mrWarned) toast('warn', 'Este navegador no deja guardar (puede estar lleno o en modo incógnito). Guardá el rider en un archivo o copiá su link.');
+    mrWarned = true;
+    return false;
+  }
+}
+function mrAutosave() { clearTimeout(mrTimer); mrTimer = setTimeout(mrFlush, 250); }
+function mrFlush() {
+  clearTimeout(mrTimer); mrTimer = null;
+  const e = mrActive();
+  if (!e || !CFG) return;
+  const j = JSON.stringify(CFG);
+  if (JSON.stringify(e.cfg) === j) return;
+  e.cfg = JSON.parse(j); e.at = Date.now();
+  mrStore();
+}
+function mrAdd(name, cfg) {
+  if (MR.list.length >= MR_MAX) { toast('warn', `Entran hasta ${MR_MAX} riders: borrá uno para guardar otro.`); return null; }
+  const e = { id: uid('r'), name: mrName(name), at: Date.now(), cfg: JSON.parse(JSON.stringify(cfg)) };
+  MR.list.unshift(e);
+  if (!mrStore()) { MR.list.shift(); return null; }
+  return e;
+}
+// Abre un rider propio (id) o vuelve al del equipo (id vacío). Devuelve si se cerró la actividad en curso.
+function mrSwitch(id) {
+  mrFlush();
+  const e = id ? mrGet(id) : null;
+  if (id && !e) return false;
+  MR.active = e ? e.id : null;
+  mrStore();
+  UI.myRider = MR.active;
+  CFG = e ? normalizeConfig(e.cfg) : teamCfg();
+  if (e) UI.draft = null;
+  UI.arrange = false; UI.sel = null; UI.undo = []; UI.mrLink = null;
+  return cfgChanged(true);
+}
+function mrBar() {
+  const e = mrActive();
+  const sub = e ? 'De Mis riders · se guarda solo en este navegador' : (UI.draft ? 'Tus cambios se guardan solo en este navegador' : 'El que ve todo el equipo');
+  return `<div class="mr-bar"><div class="mr-t"><span class="eyebrow">Rider abierto</span><b>${esc(e ? e.name : 'Rider del equipo')}</b><span>${esc(sub)}</span></div><button class="btn" id="r-mine" data-act="sheet" data-arg="myriders">Mis riders${MR.list.length ? ' · ' + MR.list.length : ''}</button></div>`;
+}
+
+// ---------- Link y archivo ----------
+function mrB64(bytes) {
+  let x = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) x += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(x).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function mrUnB64(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const x = atob(s), b = new Uint8Array(x.length);
+  for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i);
+  return b;
+}
+async function mrInflate(bytes) {
+  const rd = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > MR_TEXT_MAX) { try { rd.cancel(); } catch (e) { /* nada */ } throw new Error('big'); }
+    parts.push(value);
+  }
+  return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+}
+// «z» + deflate en base64url; «j» + JSON en base64url si el navegador no comprime
+async function mrPack(name, cfg) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ n: name, c: cfg }));
+  if (typeof CompressionStream === 'function') {
+    try {
+      const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+      return 'z' + mrB64(new Uint8Array(buf));
+    } catch (e) { /* sin compresión */ }
+  }
+  return 'j' + mrB64(bytes);
+}
+async function mrUnpack(code) {
+  const k = code[0], body = code.slice(1).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!body || body.length > MR_TEXT_MAX) return null;
+  const bytes = mrUnB64(body);
+  let txt;
+  if (k === 'z') { if (typeof DecompressionStream !== 'function') throw new Error('old'); txt = await mrInflate(bytes); }
+  else if (k === 'j') txt = new TextDecoder().decode(bytes);
+  else return null;
+  const o = JSON.parse(txt);
+  return o && typeof o === 'object' ? { name: o.n, cfg: o.c } : null;
+}
+// Acepta un link (o solo su parte «#r=…») o el contenido de un archivo de rider
+async function mrParse(txt) {
+  txt = String(txt || '').trim();
+  if (!txt || txt.length > MR_TEXT_MAX) return null;
+  let o = null;
+  try {
+    if (txt.startsWith('{')) o = JSON.parse(txt);
+    else {
+      const i = txt.indexOf('#r=');
+      o = await mrUnpack((i >= 0 ? txt.slice(i + 3) : txt).split(/[\s&]/)[0]);
+    }
+  } catch (e) { return e && e.message === 'old' ? { old: true } : null; }
+  if (!o || typeof o !== 'object') return null;
+  const raw = o.cfg && typeof o.cfg === 'object' ? o.cfg : o;
+  if (!raw || typeof raw !== 'object' || ![2, 3, 4].includes(raw.v)) return null;
+  let cfg;
+  try { cfg = normalizeConfig(raw); } catch (e) { return null; }
+  return { name: mrName(o.name || (cfg.doc && cfg.doc.title)), cfg };
+}
+async function mrEnsureLink() {
+  if (!CFG) return null;
+  const name = mrCurName(), key = hashStr(name + '|' + JSON.stringify(CFG));
+  if (!(UI.mrLink && UI.mrLink.key === key)) {
+    let code = null;
+    try { code = await mrPack(name, CFG); } catch (e) { code = null; }
+    if (!code) return null;
+    UI.mrLink = { key, url: WEB_URL + '#r=' + code };
+  }
+  const ta = document.getElementById('mr-link');
+  if (ta && ta.value !== UI.mrLink.url) ta.value = UI.mrLink.url;
+  return UI.mrLink.url;
+}
+// Un rider recibido (link o archivo): si ya estaba en Mis riders se abre ese, si no se agrega
+function mrImport(r, how) {
+  const j = JSON.stringify(r.cfg);
+  let e = MR.list.find(x => JSON.stringify(x.cfg) === j);
+  const had = !!e;
+  if (!e) e = mrAdd(r.name, r.cfg);
+  if (!e) return;
+  UI.sheet = null;
+  const closed = mrSwitch(e.id);
+  toast('ok', (had ? `Ya tenías este rider: abriste «${e.name}».` : `Abriste «${e.name}» ${how}. Quedó guardado en Mis riders.`) + closedNote(closed));
+}
+async function mrFromUrl() {
+  let h = '';
+  try { h = location.hash || ''; } catch (e) { h = ''; }
+  if (!h.startsWith('#r=')) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin historial */ }
+  const r = await mrParse(h);
+  if (!r || r.old) { toast('bad', r && r.old ? 'Este navegador es muy viejo para abrir el link: actualizalo o abrí el link en otro.' : 'El link del rider está incompleto o dañado. Pedí que te lo manden de nuevo.'); return; }
+  UI.view = 'rider';
+  mrImport(r, 'desde el link');
+}
+
+const MR_SHEETS = {
+  myriders() {
+    const e = mrActive(), full = MR.list.length >= MR_MAX, name = mrCurName();
+    const key = hashStr(name + '|' + JSON.stringify(CFG)), link = UI.mrLink && UI.mrLink.key === key ? UI.mrLink.url : '';
+    let h = head('Mis riders', 'Tu escenario');
+    h += '<p class="info">Guardá varios riders en este navegador. Los cambios se guardan solos en el rider que tengas abierto. Para no perderlo si cambiás de teléfono o se borran los datos del navegador, descargalo en un archivo o guardate su link.</p>';
+    if (e) h += `<div class="fld"><label for="mr-rename">Nombre del rider abierto</label><input class="inp" id="mr-rename" type="text" maxlength="60" value="${esc(e.name)}" data-mrname="${esc(e.id)}"></div>`;
+    else {
+      h += `<p class="note">Tenés abierto el rider del equipo${UI.draft ? ', con cambios que todavía no se guardaron para el equipo' : ''}. Guardalo como rider tuyo para seguirlo aparte${UI.draft ? ': tus cambios pasan al rider nuevo y el del equipo queda como estaba' : ''}.</p>`;
+      h += `<div class="fld"><label for="mr-name">Nombre del rider nuevo</label><input class="inp" id="mr-name" type="text" maxlength="60" value="${esc(mrName(CFG.doc && CFG.doc.title))}"></div>`;
+      h += `<div class="acts"><button class="btn primary" id="mr-save" data-act="mrsave"${full ? ' disabled' : ''}>Guardar como rider nuevo</button></div>`;
+    }
+    h += '<h3 class="hs">Riders en este navegador</h3><div class="rows">';
+    h += `<div class="lrow"><div><b>Rider del equipo${e ? '' : ' <span class="pill ok">Abierto</span>'}</b><span>El que ve todo el equipo</span></div><div class="acts">${e ? '<button class="btn sm primary" id="mr-team" data-act="mropen" data-arg="">Abrir</button>' : ''}</div></div>`;
+    h += MR.list.map(x => {
+      const on = e && e.id === x.id;
+      return `<div class="lrow"><div><b>${esc(x.name)}${on ? ' <span class="pill ok">Abierto</span>' : ''}</b><span>Guardado ${esc(mrWhen(x.at))}</span></div><div class="acts">${on ? '' : `<button class="btn sm primary" id="mr-open-${esc(x.id)}" data-act="mropen" data-arg="${esc(x.id)}">Abrir</button>`}<button class="btn sm" id="mr-dup-${esc(x.id)}" data-act="mrdup" data-arg="${esc(x.id)}"${full ? ' disabled' : ''}>Duplicar</button><button class="btn sm ghost" id="mr-del-${esc(x.id)}" data-act="mrdel" data-arg="${esc(x.id)}">Borrar</button></div></div>`;
+    }).join('');
+    h += '</div>';
+    if (!MR.list.length) h += '<p class="note empty">Todavía no guardaste ningún rider tuyo.</p>';
+    if (full) h += `<p class="note">Entran hasta ${MR_MAX} riders: borrá uno para guardar otro.</p>`;
+    h += '<h3 class="hs">Llevarlo a otro lado</h3>';
+    h += `<p class="note">Un archivo o un link con «${esc(name)}». Con cualquiera de los dos lo abrís en otro teléfono o se lo pasás a alguien.</p>`;
+    h += `<div class="acts"><button class="btn primary" id="mr-copy" data-act="mrcopy">Copiar link</button>${typeof navigator.share === 'function' ? '<button class="btn" id="mr-share" data-act="mrshare">Compartir…</button>' : ''}${CAPS.downloads ? '<button class="btn" id="mr-dl" data-act="mrdl">Descargar archivo</button>' : ''}</div>`;
+    h += `<textarea class="inp mono mr-link" id="mr-link" readonly rows="3" aria-label="Link del rider" placeholder="Armando el link…">${esc(link)}</textarea>`;
+    if (CAPS.ready && !CAPS.downloads) h += '<p class="note">Esta vista no permite descargar archivos: guardate el link.</p>';
+    h += '<h3 class="hs">Abrir un rider</h3><p class="note">Pegá un link de rider o elegí un archivo de rider. Se abre y queda en Mis riders.</p>';
+    h += '<textarea class="inp mono" id="mr-in" rows="2" placeholder="https://…#r=…" aria-label="Pegá el link del rider"></textarea>';
+    h += '<div class="acts"><button class="btn primary" id="mr-load" data-act="mrin">Abrir</button><label class="btn" for="mr-file">Elegir archivo</label><input type="file" id="mr-file" accept=".json,application/json,text/plain" hidden></div>';
+    h += '<p class="note" id="mr-msg" role="status"></p>';
+    if (!link) setTimeout(mrEnsureLink, 0);
+    return h;
+  }
+};
+const MR_ACT = {
+  mrsave() {
+    if (UI.myRider) return;
+    const el = document.getElementById('mr-name'), had = !!UI.draft;
+    const e = mrAdd(el ? el.value : CFG.doc.title, CFG);
+    if (!e) return;
+    MR.active = e.id; UI.myRider = e.id; mrStore();
+    if (had) { clearTimeout(draftTimer); clearDraft(); UI.draft = null; }
+    UI.mrLink = null;
+    render();
+    toast('ok', `Guardado como «${e.name}». Desde ahora los cambios se guardan ahí${had ? ' y el rider del equipo quedó como estaba' : ''}.`);
+  },
+  mropen(id) {
+    const e = id ? mrGet(id) : null;
+    if (id && !e) return;
+    UI.sheet = null;
+    const closed = mrSwitch(id || null);
+    toast('ok', (e ? `Abriste «${e.name}».` : 'Volviste al rider del equipo.') + closedNote(closed));
+  },
+  mrdup(id) {
+    mrFlush();
+    const x = mrGet(id);
+    if (!x) return;
+    const n = mrAdd(x.name + ' (copia)', x.cfg);
+    if (!n) return;
+    renderSheet(); refocus('mr-open-' + n.id);
+    toast('ok', `Duplicaste el rider: «${n.name}».`);
+  },
+  mrdel(id) {
+    const x = mrGet(id);
+    if (x) openSheet({ type: 'confirm', title: 'Borrar rider', sub: x.name, msg: `Se borra «${x.name}» de este navegador. Si no lo guardaste en un archivo o en un link, no se puede recuperar.`, yes: 'Sí, borrar', act: 'mrdel-yes', arg: id });
+  },
+  'mrdel-yes'(id) {
+    const x = mrGet(id);
+    if (!x) { closeSheet(); return; }
+    const was = MR.active === id;
+    MR.list = MR.list.filter(r => r.id !== id);
+    if (was) MR.active = null;
+    mrStore();
+    UI.sheet = { type: 'myriders' };
+    if (was) mrSwitch(null); else render();
+    toast('ok', `Borraste «${x.name}».${was ? ' Volviste al rider del equipo.' : ''}`);
+  },
+  async mrcopy() {
+    const url = await mrEnsureLink();
+    if (!url) { toast('bad', 'No se pudo armar el link del rider.'); return; }
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch (e) { ok = false; }
+    const ta = document.getElementById('mr-link');
+    if (!ok && ta) { try { ta.focus(); ta.select(); ok = document.execCommand('copy'); } catch (e) { ok = false; } }
+    toast(ok ? 'ok' : 'warn', ok ? 'Link copiado. Mandátelo por WhatsApp o guardalo en tus notas.' : 'No se pudo copiar: mantené apretado el link y copialo a mano.');
+  },
+  async mrshare() {
+    const url = await mrEnsureLink();
+    if (!url) { toast('bad', 'No se pudo armar el link del rider.'); return; }
+    try { await navigator.share({ title: 'Rider · ' + mrCurName(), text: `Rider «${mrCurName()}» del Simulador de Escenario`, url }); }
+    catch (e) { if (!(e && e.name === 'AbortError')) ACT.mrcopy(); }
+  },
+  async mrdl() {
+    mrFlush();
+    const dl = CAPS.downloads;
+    if (!dl) { toast('warn', 'Esta vista no permite descargar: copiá el link del rider.'); return; }
+    const name = mrCurName();
+    try {
+      await dl.save({ filename: 'rider-' + (slug(name) || 'escenario') + '.json', data: JSON.stringify({ app: 'simulador-escenario', kind: 'rider', v: 1, name, at: Date.now(), cfg: CFG }, null, 1) });
+      toast('ok', 'Rider guardado en un archivo.');
+    } catch (e) {
+      const c = e && e.code;
+      if (c !== 'declined' && c !== 'cancelled') toast('warn', 'No se pudo descargar el archivo: copiá el link del rider.');
+    }
+  },
+  async mrin() {
+    const el = document.getElementById('mr-in');
+    const r = await mrParse(el && el.value);
+    if (!r || r.old) {
+      const m = document.getElementById('mr-msg');
+      if (m) m.textContent = r && r.old ? 'Este navegador es muy viejo para abrir el link: actualizalo o abrilo en otro.' : 'Eso no es un link de rider. Copiá el link completo, con la parte «#r=».';
+      return;
+    }
+    mrImport(r, 'desde el link');
+  }
+};
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t) return;
+  if (t.id === 'mr-rename') {
+    const x = mrGet(t.dataset.mrname);
+    if (x) { x.name = mrName(t.value); mrStore(); UI.mrLink = null; render(); }
+    return;
+  }
+  if (t.id !== 'mr-file') return;
+  const f = t.files && t.files[0];
+  t.value = '';
+  if (!f) return;
+  const say = msg => { const m = document.getElementById('mr-msg'); if (m) m.textContent = msg; };
+  if (f.size > MR_TEXT_MAX) { say('Ese archivo es demasiado grande para ser un rider.'); return; }
+  const rd = new FileReader();
+  rd.onload = async () => { const r = await mrParse(rd.result); if (!r || r.old) { say('Ese archivo no es un rider del simulador.'); return; } mrImport(r, 'desde el archivo'); };
+  rd.onerror = () => say('No se pudo leer el archivo.');
+  rd.readAsText(f);
+});
+// Que no se pierda el último cambio si se cierra la página enseguida
+function mrOnLeave() { if (UI.myRider) mrFlush(); else if (UI.draft && draftTimer) saveDraftNow(); }
+window.addEventListener('pagehide', mrOnLeave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mrOnLeave(); });
 
 // =====================================================================
 // Escenas de la consola: guardar, cargar, comparar e importar de la M32
@@ -11362,7 +11698,7 @@ const BASE_SHEETS = {
     return h;
   }
 };
-const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS);
+const SHEETS = Object.assign({}, BASE_SHEETS, RIDER_SHEETS, PDF_SHEETS, AUDIO_SHEETS, STAGE_SHEETS, SCENE_SHEETS, CABLE_SHEETS, TEAM_SHEETS, LIVE_SHEETS, CREW_SHEETS, NOV_SHEETS, PROG_SHEETS, MR_SHEETS);
 function sheetForTap(a) {
   if (a.startsWith('src:')) return { type: 'src', id: a.slice(4) };
   if (a.startsWith('inst:')) {
@@ -11550,7 +11886,7 @@ const BASE_ACT = {
   zoom(d) { UI.zoom = clamp(Math.round((UI.zoom + parseFloat(d)) * 10) / 10, 1, 2.5); renderPlan(); },
   gochan(c) { c = +c; UI.view = 'consola'; UI.ctab = 'canales'; UI.cpage = 'entrada'; UI.layer = Math.floor((c - 1) / 8); UI.selCh = c; UI.sheet = null; if (UI.planFull) { UI.planFull = false; leaveNativeFs(); } render(); toTop(); }
 };
-const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT);
+const ACT = Object.assign({}, BASE_ACT, PLAN_ACT, RIDER_ACT, PDF_ACT, PERSIST_ACT, STAGE_ACT, SCENE_ACT, TEAM_ACT, LIVE_ACT, CREW_ACT, LEARN_ACT, NOV_ACT, TOY_ACT, PHOTO_ACT, PROG_ACT, GUIDE_ACT, DYN_ACT, MR_ACT);
 
 // ---------------- Eventos ----------------
 function paintFader(f, key) {
@@ -11743,6 +12079,7 @@ function init() {
   render();
   REAL.load().then(() => { if (REAL.count() || REAL.orphans().length) render(); });
   initCaps();
+  mrFromUrl();
   if (window.requestAnimationFrame) requestAnimationFrame(meterLoop);
 }
 init();
