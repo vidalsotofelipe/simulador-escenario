@@ -1212,6 +1212,12 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .mr-bar .mr-t b { font-size: 16px; overflow-wrap: anywhere; }
 .mr-bar .mr-t span:last-child { font-size: 13.5px; color: var(--ink-2); }
 .mr-link { word-break: break-all; font-size: 12.5px; }
+/* Aviso de la versión web para quien entra a Claude sin sesión */
+.webhint { margin-bottom: 14px; }
+.wh-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.wh-t { flex: 1 1 240px; display: grid; gap: 2px; min-width: 0; }
+.wh-t span { font-size: 13.5px; color: var(--ink-2); }
+.wh-t a { font-weight: 600; overflow-wrap: anywhere; }
 
 </style>
 <div class="app" id="app">
@@ -6826,6 +6832,7 @@ async function initCaps() {
   else UI.canSave = null;
   renderSaveBar();
   if (UI.sheet && UI.sheet.type === 'export') renderSheet();
+  renderWebHint();
   initTeam(cl);
 }
 const PERSIST_ACT = {
@@ -7032,6 +7039,22 @@ async function mrFromUrl() {
   mrImport(r, 'desde el link');
 }
 
+// Quien entra a Claude sin sesión no puede descargar: se le sugiere la versión web
+const WEB_HINT_KEY = 'simesc.webhint.off';
+function renderWebHint() {
+  const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+  let off = UI.webHintOff;
+  if (off == null) { try { off = localStorage.getItem(WEB_HINT_KEY) === '1'; } catch (e) { off = false; } UI.webHintOff = off; }
+  let el = document.getElementById('webhint');
+  if (!(inClaude && CAPS.ready && !CAPS.downloads && !off)) { if (el) el.remove(); return; }
+  if (!el) {
+    const sb = document.getElementById('savebar');
+    if (!sb || !sb.parentNode) return;
+    el = document.createElement('div'); el.id = 'webhint'; el.className = 'webhint'; el.setAttribute('role', 'note');
+    sb.parentNode.insertBefore(el, sb);
+  }
+  el.innerHTML = `<div class="wh-in"><div class="wh-t"><b>Para descargar, usá la versión web</b><span>Sin iniciar sesión en Claude no se pueden bajar archivos acá. En la versión web descargás el rider en PDF o Excel y guardás tus riders, sin cuenta: <a href="${WEB_URL}" target="_blank" rel="noopener">vidalsotofelipe.github.io/simulador-escenario</a></span></div><span class="acts"><button class="btn sm primary" id="wh-copy" data-act="whcopy">Copiar link</button><button class="btn sm ghost" id="wh-off" data-act="whoff">Ahora no</button></span></div>`;
+}
 const MR_SHEETS = {
   myriders() {
     const e = mrActive(), full = MR.list.length >= MR_MAX, name = mrCurName();
@@ -7067,6 +7090,22 @@ const MR_SHEETS = {
   }
 };
 const MR_ACT = {
+  async whcopy() {
+    let ok = false;
+    try { await navigator.clipboard.writeText(WEB_URL); ok = true; } catch (e) { ok = false; }
+    if (!ok) {
+      const ta = document.createElement('textarea'); ta.value = WEB_URL; ta.style.cssText = 'position:fixed;opacity:0;';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? 'ok' : 'warn', ok ? 'Link copiado. Pegalo en el navegador para abrir la versión web.' : 'No se pudo copiar: el link es vidalsotofelipe.github.io/simulador-escenario');
+  },
+  whoff() {
+    UI.webHintOff = true;
+    try { localStorage.setItem(WEB_HINT_KEY, '1'); } catch (e) { /* almacenamiento no disponible */ }
+    renderWebHint();
+  },
   mrsave() {
     if (UI.myRider) return;
     const el = document.getElementById('mr-name'), had = !!UI.draft;
