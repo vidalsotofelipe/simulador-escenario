@@ -5915,7 +5915,7 @@ function renderRider() {
   let h = `<div class="hero sm"><span class="eyebrow">Tu escenario</span><h1>Rider técnico</h1><p>${SOURCES.length === 1 ? '1 canal' : SOURCES.length + ' canales'} · ${NB === 1 ? '1 mezcla' : NB + ' mezclas'}${unplaced ? ` · ${unplaced} sin ubicar` : ''}. Cada canal tiene su número fijo, como en el rider. Agregá o sacá instrumentos, editá cada canal y después ubicalos en el escenario.</p></div>`;
   h += mrBar();
   if (!ORIGIN_SEEN) h += `<div class="origin" role="note"><p><b>Del rider de la iglesia (rider jjlast):</b> los números y nombres de los canales y de las mezclas.</p><p><b>Del archivo de conexiones del templo:</b> el sistema de sala. La DL32 manda Master L y R al procesador AC26N, que alimenta los grupos de parlantes C a H. Cada dato lleva su estado: confirmado, deducido, provisional o pendiente.</p><p><b>Sugerido por el simulador:</b> qué equipo usa cada canal, si entra en el escenario o en la cabina, el tipo de cada mezcla y lo que pide, y dónde está cada cosa en el plano. Revisalo y cambialo con lo real. La forma y las medidas del escenario no están en ningún archivo: las cargás vos.</p><button class="btn sm" id="origin-ok" data-act="r-originok">Entendido</button></div>`;
-  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
+  h += `<div class="acts r-acts"><button class="btn primary" id="r-add" data-act="r-add">Agregar instrumento</button><button class="btn" id="r-addmon" data-act="r-addmon"${NB >= cap ? ' disabled' : ''}>Agregar mezcla</button><button class="btn" id="r-arrange" data-act="arrange">Organizar el escenario</button><button class="btn" id="r-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn" id="r-cables" data-act="sheet" data-arg="cables">Largo de cables</button><button class="btn" id="r-chk" data-act="sheet" data-arg="checklist">Checklist</button><button class="btn" id="r-pdf" data-act="export">Exportar PDF o Excel</button><button class="btn" id="r-audio" data-act="sheet" data-arg="audio">Audio de los canales${REAL.count() ? ` · ${REAL.count()}` : ''}</button></div>`;
   h += chanGrid();
   h += `<section class="rsec" aria-labelledby="rs-st"><div class="rsec-h"><h2 id="rs-st">Escenario</h2><span class="note">${st.length ? `Entran en la DL32 · canales ${rangesText(st.map(x => x.ch))}` : 'Entran en la DL32'}</span></div>`;
   h += stage.length ? stage.map(i => instCard(i)).join('') : '<p class="note empty">No hay instrumentos en el escenario. Tocá «Agregar instrumento».</p>';
@@ -6345,6 +6345,157 @@ function pdfLegend(doc, x, y, w, o) {
   }
   return hgt;
 }
+// Exportar Excel (.xlsx): las mismas hojas del rider que el PDF, en tablas para filtrar y sumar
+const XLS_LIB = ['https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js', 'https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js'];
+let xlsLibPromise = null;
+function loadXlsLib() {
+  if (window.ExcelJS && window.ExcelJS.Workbook) return Promise.resolve();
+  if (!xlsLibPromise) xlsLibPromise = loadScriptAny(XLS_LIB).catch(e => { xlsLibPromise = null; throw e; });
+  return xlsLibPromise;
+}
+async function buildXlsx(opts) {
+  try { await loadXlsLib(); } catch (e) { throw new Error('libs'); }
+  const X = window.ExcelJS;
+  if (!X || !X.Workbook) throw new Error('libs');
+  const wb = new X.Workbook();
+  wb.creator = 'Simulador de Escenario'; wb.created = new Date();
+  const guest = UI.pdfPreset === 'banda', title = (CFG.doc.title || '').trim() || 'Escenario';
+  const INK = 'FF16191D', GREY = 'FF5B636D', DARK = 'FF212730', ALT = 'FFF6F7F9', LINE = 'FFD6DAE0';
+  const thin = { style: 'thin', color: { argb: LINE } }, border = { top: thin, left: thin, bottom: thin, right: thin };
+  const val = v => (typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,3}$/.test(v) ? +v : v == null ? '' : String(v));
+  const sheetName = s => s.replace(/[\[\]:*?/\\]/g, '-').slice(0, 31);
+  // Una hoja: nota arriba (opcional), encabezado oscuro fijo, filtros y columnas con ancho
+  const table = (name, head, rows, widths, note, fmt) => {
+    const ws = wb.addWorksheet(sheetName(name));
+    let r0 = 1;
+    if (note) {
+      const c = ws.getCell(1, 1);
+      c.value = note; c.font = { italic: true, color: { argb: GREY } }; c.alignment = { wrapText: true, vertical: 'top' };
+      ws.mergeCells(1, 1, 1, head.length);
+      const chars = widths.reduce((a, w) => a + w, 0);
+      ws.getRow(1).height = Math.min(120, 15 * Math.max(1, Math.ceil(note.length / Math.max(30, chars * 0.95))));
+      r0 = 3;
+    }
+    const hr = ws.getRow(r0);
+    head.forEach((h, i) => {
+      const c = hr.getCell(i + 1);
+      c.value = h; c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: DARK } };
+      c.alignment = { vertical: 'middle', wrapText: true }; c.border = border;
+    });
+    hr.height = 20;
+    rows.forEach((row, k) => {
+      const rr = ws.getRow(r0 + 1 + k);
+      row.forEach((v, i) => {
+        const c = rr.getCell(i + 1);
+        c.value = val(v); c.border = border; c.alignment = { vertical: 'top', wrapText: true };
+        c.font = { color: { argb: INK }, bold: i === 0 };
+        if (fmt && fmt[i]) c.numFmt = fmt[i];
+        if (k % 2) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ALT } };
+      });
+    });
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    ws.views = [{ state: 'frozen', ySplit: r0, activeCell: 'A' + (r0 + 1) }];
+    if (rows.length) ws.autoFilter = { from: { row: r0, column: 1 }, to: { row: r0 + rows.length, column: head.length } };
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: `${r0}:${r0}` };
+    return ws;
+  };
+  // Resumen
+  const ws = wb.addWorksheet('Resumen');
+  ws.getColumn(1).width = 16; ws.getColumn(2).width = 70;
+  ws.pageSetup = { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  const t1 = ws.getCell('A1'); t1.value = title; t1.font = { bold: true, size: 16, color: { argb: INK } };
+  ws.mergeCells('A1:B1');
+  const t2 = ws.getCell('A2');
+  t2.value = guest ? 'Stage plot e input list' : 'Rider técnico'; t2.font = { color: { argb: GREY } };
+  ws.mergeCells('A2:B2');
+  const kv = [
+    ['Fecha', fechaLarga(new Date())],
+    ['Canales', SOURCES.length],
+    ['Mezclas', NB],
+    ['Consola', guest ? 'Midas M32 con stagebox DL32' : 'Midas M32 con DL32 por AES50 · procesador AC26N']
+  ];
+  const mine = typeof mrActive === 'function' ? mrActive() : null;
+  if (mine) kv.push(['Rider', mine.name]);
+  kv.forEach(([k, v], i) => {
+    const r = ws.getRow(4 + i);
+    r.getCell(1).value = k; r.getCell(1).font = { bold: true, color: { argb: INK } };
+    r.getCell(2).value = v; r.getCell(2).alignment = { horizontal: 'left' };
+  });
+  let y = 4 + kv.length + 1;
+  const notes = (CFG.doc.notes || '').trim();
+  if (opts.notas && notes) {
+    ws.getCell(y, 1).value = 'Notas'; ws.getCell(y, 1).font = { bold: true, color: { argb: INK } }; ws.getCell(y, 1).alignment = { vertical: 'top' };
+    const c = ws.getCell(y, 2); c.value = notes; c.alignment = { wrapText: true, vertical: 'top' };
+    ws.getRow(y).height = Math.min(300, 15 * Math.max(1, notes.split('\n').reduce((a, l) => a + Math.ceil((l.length || 1) / 75), 0)));
+    y += 2;
+  }
+  ws.getCell(y, 1).value = 'Hecho con el Simulador de Escenario'; ws.getCell(y, 1).font = { italic: true, size: 9, color: { argb: GREY } };
+  // Hojas del rider
+  if (opts.canales && SOURCES.length) {
+    table(guest ? 'Input list' : 'Canales', ['Canal', 'Fuente', 'Equipo', 'Modelo', '+48V', 'Pie', 'Entra en', 'Mezclas'], rowsCanales(), [8, 24, 22, 18, 7, 14, 22, 30],
+      guest ? 'Canales y mezclas del rider de la iglesia. El equipo de cada canal es el que está cargado en el simulador: confirmalo con el equipo de sonido antes de venir. «Sin asignar» es un canal libre.' : '');
+  }
+  if (opts.mezclas && BUSES.length) {
+    table('Mezclas', ['Mezcla', 'Tipo', 'Sale por', 'Pide'], rowsMezclas(), [28, 14, 26, 80],
+      BUSES.some(b => b.sug) ? 'Sugerido: lo armó el simulador para practicar; el rider no dice qué pide esa mezcla.' : '');
+  }
+  if (opts.salidas) {
+    table('Salidas', ['Sale por', 'M32', 'Mezcla', 'Va a'], rowsSalidas(), [20, 10, 24, 60],
+      `Master L por la salida ${PA_OUTS[0]} y R por la ${PA_OUTS[1]} de la DL32: el archivo de conexiones no las indica (P-06); las pasó el equipo.`);
+  }
+  if (opts.sistema) {
+    table('Sala - grupos', ['Grupo', 'Cajas', 'Dónde', 'Aurora', 'Dirección', 'Cable'], rowsGrupos(), [22, 22, 26, 24, 18, 26],
+      'Del archivo de conexiones del templo. Audio: M32 > AES50 > DL32 > XLR Master L y R > AC26N > grupos C a H. Control: PC con Aurora > RDNet Control 2 > AC26N > parlantes. Lo pendiente no está documentado y no se completó.');
+    table('Sala - equipos', ['Id', 'Equipo', 'Dónde', 'Aurora', 'Estado'], rowsEquipos(), [10, 34, 28, 22, 22]);
+    table('Sala - cables', ['Cable', 'Desde', 'Hasta', 'Señal o medio', 'Estado'], rowsCablesSala(), [10, 28, 28, 28, 30]);
+    table('Pendientes', ['Id', 'Qué falta'], rowsPendientes(), [8, 100]);
+  }
+  const cbl = opts.cables ? cableRows() : null;
+  if (cbl && cbl.length) {
+    table('Largo de cables', ['Canal o salida', 'Fuente o monitor', 'En el escenario (m)', 'Total estimado (m)', 'Cable'],
+      cbl.map(r => [r.kind === 'in' ? String(r.n) : 'Out ' + r.n, r.name, r.stage, r.total, cableLenTxt(r)]), [14, 26, 18, 18, 14],
+      cableNote() + ' Total: ' + cableSummary(cbl) + '.', { 2: '0.0', 3: '0.0' });
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// Filas de las tablas del rider: las usan el PDF y el Excel
+function rowsCanales() {
+  const rows = [];
+  for (const n of range(1, 32).concat(AUX_SOURCES.map(x => x.ch))) {
+    const s = srcByCh(n);
+    rows.push(s ? [chNum(n), s.name, TIPOS[s.type].label, s.cfg.model || '', s.needsPhantom ? 'Sí' : '', s.cfg.stand ? STANDS[s.cfg.stand] : '',
+      s.where === 'dl32' ? `DL32 · ${s.input}` : s.where === 'aux' ? `M32 atrás · ${auxJack(s.input, s.conn)}` : `M32 local · ${s.input}`,
+      [s.mons.length > 6 ? s.mons.length + ' mezclas' : s.mons.map(k => 'M' + k).join(', '), s.sala ? '' : 'no va a la sala'].filter(Boolean).join(' · ')]
+      : [n, 'Sin asignar', '', '', '', '', '', '']);
+  }
+  return rows;
+}
+function rowsMezclas() {
+  return BUSES.map(b => [
+    `M${b.n} · ${b.label}`, MON_KIND_SHORT[b.kind], b.kind === 'stream' ? `M32 · salida ${b.n} (cabina)` : `DL32 · salida ${b.n}`,
+    (b.sug ? 'Sugerido: ' : '') + (Object.keys(MON_SENDS[b.n]).map(srcById).sort((a, z) => a.ch - z.ch).map(s => `${s.ch} ${s.name}`).join(', ') || '-')
+  ]);
+}
+function rowsSalidas() {
+  const outs = [];
+  for (const sp of SPEAKERS) {
+    const key = (sp.local ? 'M' : 'D') + sp.out;
+    let r = outs.find(x => x.key === key);
+    if (!r) { r = { key, sp, list: [] }; outs.push(r); }
+    r.list.push(sp);
+  }
+  outs.sort((a, z) => a.sp.out - z.sp.out || (a.sp.local ? 1 : -1));
+  return outs.map(({ sp }) => [
+    sp.local ? `M32 · salida ${sp.out}` : `DL32 · salida ${sp.out}`, `Out ${sp.out}`, srcLabel(sp.src),
+    sp.bus ? (sp.kind === 'body' ? `Transmisor in-ear > ${sp.bus.label}` : sp.kind === 'stream' ? `Equipo de transmisión` : sp.name) : `${sp.cable} > procesador AC26N, entrada ${sp.side} > grupos C a H`
+  ]);
+}
+const rowsGrupos = () => PA_GROUPS.map(g => [grpName(g), g.comp, g.where, `${g.aurora} · línea ${g.line}`, g.addrTxt, `XLR-${g.id}: ${EST[g.cableSt].toLowerCase()}`]);
+const rowsEquipos = () => PA_GEAR.map(r => [r[0], r[1], r[3], r[4], r[6]]);
+const rowsCablesSala = () => PA_CABLES.concat(NET_CABLES).map(r => [r[0], r[1], r[2], r[3], EST[r[4]] + (r[5] ? ` (${r[5]})` : '')]);
+const rowsPendientes = () => PA_PEND.map(([k, t]) => [k, t]);
 async function buildPdf(opts) {
   try { await loadPdfLibs(); } catch (e) { throw new Error('libs'); }
   const J = window.jspdf && window.jspdf.jsPDF;
@@ -6393,15 +6544,7 @@ async function buildPdf(opts) {
   };
   if (opts.canales && SOURCES.length) {
     section(guest ? 'Input list' : 'Lista de canales', 34);
-    const rows = [];
-    for (const n of range(1, 32).concat(AUX_SOURCES.map(x => x.ch))) {
-      const s = srcByCh(n);
-      rows.push(s ? [chNum(n), s.name, TIPOS[s.type].label, s.cfg.model || '', s.needsPhantom ? 'Sí' : '', s.cfg.stand ? STANDS[s.cfg.stand] : '',
-        s.where === 'dl32' ? `DL32 · ${s.input}` : s.where === 'aux' ? `M32 atrás · ${auxJack(s.input, s.conn)}` : `M32 local · ${s.input}`,
-        [s.mons.length > 6 ? s.mons.length + ' mezclas' : s.mons.map(k => 'M' + k).join(', '), s.sala ? '' : 'no va a la sala'].filter(Boolean).join(' · ')]
-        : [n, 'Sin asignar', '', '', '', '', '', '']);
-    }
-    table(['Canal', 'Fuente', 'Equipo', 'Modelo', '+48V', 'Pie', 'Entra en', 'Mezclas'], rows,
+    table(['Canal', 'Fuente', 'Equipo', 'Modelo', '+48V', 'Pie', 'Entra en', 'Mezclas'], rowsCanales(),
       { 0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' }, 4: { cellWidth: 11, halign: 'center' } });
     if (guest) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(91, 99, 109);
@@ -6411,10 +6554,7 @@ async function buildPdf(opts) {
   }
   if (opts.mezclas && BUSES.length) {
     section('Mezclas de monitoreo', 30);
-    table(['Mezcla', 'Tipo', 'Sale por', 'Pide'], BUSES.map(b => [
-      `M${b.n} · ${b.label}`, MON_KIND_SHORT[b.kind], b.kind === 'stream' ? `M32 · salida ${b.n} (cabina)` : `DL32 · salida ${b.n}`,
-      (b.sug ? 'Sugerido: ' : '') + (Object.keys(MON_SENDS[b.n]).map(srcById).sort((a, z) => a.ch - z.ch).map(s => `${s.ch} ${s.name}`).join(', ') || '-')
-    ]), { 0: { cellWidth: 38, fontStyle: 'bold' }, 1: { cellWidth: 20 }, 2: { cellWidth: 30 } });
+    table(['Mezcla', 'Tipo', 'Sale por', 'Pide'], rowsMezclas(), { 0: { cellWidth: 38, fontStyle: 'bold' }, 1: { cellWidth: 20 }, 2: { cellWidth: 30 } });
     if (BUSES.some(b => b.sug)) {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(91, 99, 109);
       y += 4; doc.text(pdfSafe('Sugerido: lo armó el simulador para practicar; el rider no dice qué pide esa mezcla.'), MG, y);
@@ -6422,18 +6562,7 @@ async function buildPdf(opts) {
   }
   if (opts.salidas) {
     section('Salidas', 30);
-    const outs = [];
-    for (const sp of SPEAKERS) {
-      const key = (sp.local ? 'M' : 'D') + sp.out;
-      let r = outs.find(x => x.key === key);
-      if (!r) { r = { key, sp, list: [] }; outs.push(r); }
-      r.list.push(sp);
-    }
-    outs.sort((a, z) => a.sp.out - z.sp.out || (a.sp.local ? 1 : -1));
-    table(['Sale por', 'M32', 'Mezcla', 'Va a'], outs.map(({ sp }) => [
-      sp.local ? `M32 · salida ${sp.out}` : `DL32 · salida ${sp.out}`, `Out ${sp.out}`, srcLabel(sp.src),
-      sp.bus ? (sp.kind === 'body' ? `Transmisor in-ear > ${sp.bus.label}` : sp.kind === 'stream' ? `Equipo de transmisión` : sp.name) : `${sp.cable} > procesador AC26N, entrada ${sp.side} > grupos C a H`
-    ]), { 0: { cellWidth: 26 }, 1: { cellWidth: 14 } });
+    table(['Sale por', 'M32', 'Mezcla', 'Va a'], rowsSalidas(), { 0: { cellWidth: 26 }, 1: { cellWidth: 14 } });
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.6); doc.setTextColor(91, 99, 109);
     y += 4; doc.text(doc.splitTextToSize(pdfSafe(`Master L por la salida ${PA_OUTS[0]} y R por la ${PA_OUTS[1]} de la DL32: el archivo de conexiones no las indica (P-06); las pasó el equipo.`), W - 2 * MG), MG, y);
   }
@@ -6443,14 +6572,14 @@ async function buildPdf(opts) {
     y += 1.5;
     for (const ln of doc.splitTextToSize(pdfSafe('Del archivo de conexiones del templo. Audio: M32 > AES50 > DL32 > XLR Master L y R > AC26N > grupos C a H. Control: PC con Aurora > RDNet Control 2 > AC26N > parlantes. Lo pendiente no está documentado y no se completó.'), W - 2 * MG)) { doc.text(ln, MG, y); y += 3.8; }
     y += 1;
-    table(['Grupo', 'Cajas', 'Dónde', 'Aurora', 'Dirección', 'Cable'], PA_GROUPS.map(g => [grpName(g), g.comp, g.where, `${g.aurora} · línea ${g.line}`, g.addrTxt, `XLR-${g.id}: ${EST[g.cableSt].toLowerCase()}`]),
+    table(['Grupo', 'Cajas', 'Dónde', 'Aurora', 'Dirección', 'Cable'], rowsGrupos(),
       { 0: { cellWidth: 28, fontStyle: 'bold' }, 3: { cellWidth: 34 } });
     section('Equipos y cables', 40);
-    table(['Id', 'Equipo', 'Dónde', 'Aurora', 'Estado'], PA_GEAR.map(r => [r[0], r[1], r[3], r[4], r[6]]), { 0: { cellWidth: 20 } });
+    table(['Id', 'Equipo', 'Dónde', 'Aurora', 'Estado'], rowsEquipos(), { 0: { cellWidth: 20 } });
     y += 4;
-    table(['Cable', 'Desde', 'Hasta', 'Señal o medio', 'Estado'], PA_CABLES.concat(NET_CABLES).map(r => [r[0], r[1], r[2], r[3], EST[r[4]] + (r[5] ? ` (${r[5]})` : '')]), { 0: { cellWidth: 16 } });
+    table(['Cable', 'Desde', 'Hasta', 'Señal o medio', 'Estado'], rowsCablesSala(), { 0: { cellWidth: 16 } });
     section('Datos pendientes', 30);
-    table(['Id', 'Qué falta'], PA_PEND.map(([k, t]) => [k, t]), { 0: { cellWidth: 14 } });
+    table(['Id', 'Qué falta'], rowsPendientes(), { 0: { cellWidth: 14 } });
   }
   const cbl = opts.cables ? cableRows() : null;
   if (cbl && cbl.length) {
@@ -6492,17 +6621,18 @@ function pdfChk(k, l) {
 const PDF_SHEETS = {
   'export'() {
     const o = UI.pdf, allOn = Object.keys(o).every(k => o[k]);
-    let h = head('Exportar PDF', 'Plano del escenario y rider');
-    h += `<div class="seg" role="group" aria-label="Para quién es el PDF">${Object.entries(PDF_PRESETS).map(([k, [l]]) => `<button id="pdf-pre-${k}" data-act="pdfpreset" data-arg="${k}" aria-pressed="${UI.pdfPreset === k}">${esc(l)}</button>`).join('')}</div>`;
+    let h = head('Exportar el rider', 'PDF o Excel');
+    h += `<div class="seg" role="group" aria-label="Para quién es">${Object.entries(PDF_PRESETS).map(([k, [l]]) => `<button id="pdf-pre-${k}" data-act="pdfpreset" data-arg="${k}" aria-pressed="${UI.pdfPreset === k}">${esc(l)}</button>`).join('')}</div>`;
     if (UI.pdfPreset === 'banda') h += '<p class="note">Para mandar a una banda que viene de afuera: el escenario con los números de canal, el +48V y los monitores, la input list y las mezclas. Sin el rack, la sala, el PA ni la red del templo. En Notas podés poner horarios y un contacto.</p>';
     h += `<div class="fld"><label for="pdf-title">Título del documento</label><input class="inp" id="pdf-title" type="text" maxlength="120" value="${esc(CFG.doc.title)}" data-docfield="title"></div>`;
     h += '<div class="pdf-grid"><div class="pdf-opts">';
-    h += `<fieldset class="fld"><legend>En el plano</legend><div class="checks">${PDF_PLAN_OPTS.map(([k, l]) => pdfChk(k, l)).join('')}</div>${o.conexiones && !o.rack ? '<p class="note">Sin el rack no se ven los cables de las entradas.</p>' : ''}</fieldset>`;
-    h += `<fieldset class="fld"><legend>Hojas del rider</legend><div class="checks">${PDF_PAGE_OPTS.map(([k, l]) => pdfChk(k, l)).join('')}</div>${o.cables && CFG.stage.w === null ? '<p class="note">El largo de cables necesita las medidas del escenario: sin ellas, esa hoja no sale.</p>' : ''}</fieldset>`;
+    h += `<fieldset class="fld"><legend>En el plano (solo PDF)</legend><div class="checks">${PDF_PLAN_OPTS.map(([k, l]) => pdfChk(k, l)).join('')}</div>${o.conexiones && !o.rack ? '<p class="note">Sin el rack no se ven los cables de las entradas.</p>' : ''}</fieldset>`;
+    h += `<fieldset class="fld"><legend>Hojas del rider (PDF y Excel)</legend><div class="checks">${PDF_PAGE_OPTS.map(([k, l]) => pdfChk(k, l)).join('')}</div>${o.cables && CFG.stage.w === null ? '<p class="note">El largo de cables necesita las medidas del escenario: sin ellas, esa hoja no sale.</p>' : ''}</fieldset>`;
     if (o.notas) h += `<div class="fld"><label for="pdf-notes">Notas</label><textarea class="inp" id="pdf-notes" rows="3" maxlength="4000" data-docfield="notes" placeholder="Ej.: llegada 8:00, prueba de sonido 8:30">${esc(CFG.doc.notes)}</textarea></div>`;
     if (!allOn) h += '<button class="linkbtn" id="pdf-all" data-act="pdfall">Activar todo</button>';
     h += `</div><div class="pdf-prev" id="pdf-prev" role="img" aria-label="Vista previa del plano">${pdfPreview()}</div></div>`;
-    h += `<div class="acts"><button class="btn primary" id="pdf-go" data-act="pdfgo"${UI.pdfBusy ? ' disabled' : ''}>${UI.pdfBusy ? 'Generando el PDF…' : 'Descargar PDF'}</button><button class="btn ghost" data-act="close">Cerrar</button></div>`;
+    h += `<div class="acts"><button class="btn primary" id="pdf-go" data-act="pdfgo"${UI.pdfBusy ? ' disabled' : ''}>${UI.pdfBusy === true ? 'Generando el PDF…' : 'Descargar PDF'}</button><button class="btn" id="xls-go" data-act="xlsgo"${UI.pdfBusy ? ' disabled' : ''}>${UI.pdfBusy === 'xls' ? 'Generando el Excel…' : 'Descargar Excel'}</button><button class="btn ghost" data-act="close">Cerrar</button></div>`;
+    h += '<p class="note">El Excel trae una hoja por cada parte del rider que marcaste, con filtros para ordenar y buscar. El plano del escenario va solo en el PDF.</p>';
     if (CAPS.ready && !CAPS.downloads) h += `<p class="note">Esta vista no permite descargar archivos. Para descargar sin iniciar sesión, abrí la versión web: <a href="${WEB_URL}" target="_blank" rel="noopener">vidalsotofelipe.github.io/simulador-escenario</a></p>`;
     return h;
   }
@@ -6525,6 +6655,30 @@ const PDF_ACT = {
   'export'() { UI.sheet = { type: 'export' }; UI.focusSheet = true; render(); loadPdfLibs().catch(() => {}); },
   pdfpreset(k) { if (!PDF_PRESETS[k]) return; UI.pdfPreset = k; UI.pdf = PDF_PRESETS[k][1](); renderSheet(); refocus('pdf-pre-' + k); },
   pdfall() { UI.pdf = Object.assign(defaultPdfOpts(), { red: true }); renderSheet(); const b = document.getElementById('pdf-go'); if (b) b.focus(); },
+  async xlsgo() {
+    if (UI.pdfBusy) return;
+    const dl = CAPS.downloads;
+    if (CAPS.ready && !dl && !window.__SIM_TEST__) { toast('warn', 'Esta vista no permite descargar. Abrí la versión web: vidalsotofelipe.github.io/simulador-escenario'); return; }
+    UI.pdfBusy = 'xls'; renderSheet();
+    try {
+      const blob = await buildXlsx(UI.pdf);
+      if (dl) {
+        const res = await dl.save({ filename: (slug(CFG.doc.title) || 'escenario') + (UI.pdfPreset === 'banda' ? '-input-list' : '-rider') + '.xlsx', data: blob });
+        toast('ok', res && res.status === 'delivered' ? 'Excel enviado.' : 'Excel listo.');
+      } else if (!CAPS.ready) toast('warn', 'Todavía se está preparando la descarga. Probá de nuevo en un momento.');
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'declined') toast('warn', 'No se descargó el Excel.');
+      else if (code === 'rate_limited') toast('warn', 'Esperá un momento y volvé a probar.');
+      else if (code === 'too_large') toast('bad', 'El Excel quedó demasiado grande para descargarlo.');
+      else if (['extension_not_enabled', 'unavailable', 'not_granted', 'capability_disabled', 'capability_removed'].includes(code)) toast('warn', 'Esta vista no permite descargar el Excel.');
+      else if (e && e.message === 'libs') toast('bad', 'No se pudo cargar el generador de Excel. Revisá la conexión y probá de nuevo.');
+      else toast('bad', 'No se pudo generar el Excel. Probá de nuevo.');
+    } finally {
+      UI.pdfBusy = false;
+      if (UI.sheet && UI.sheet.type === 'export') renderSheet();
+    }
+  },
   async pdfgo() {
     if (UI.pdfBusy) return;
     const dl = CAPS.downloads;
@@ -6900,8 +7054,8 @@ const MR_SHEETS = {
     if (!MR.list.length) h += '<p class="note empty">Todavía no guardaste ningún rider tuyo.</p>';
     if (full) h += `<p class="note">Entran hasta ${MR_MAX} riders: borrá uno para guardar otro.</p>`;
     h += '<h3 class="hs">Llevarlo a otro lado</h3>';
-    h += `<p class="note">Un archivo o un link con «${esc(name)}». Con cualquiera de los dos lo abrís en otro teléfono o se lo pasás a alguien.</p>`;
-    h += `<div class="acts"><button class="btn primary" id="mr-copy" data-act="mrcopy">Copiar link</button>${typeof navigator.share === 'function' ? '<button class="btn" id="mr-share" data-act="mrshare">Compartir…</button>' : ''}${CAPS.downloads ? '<button class="btn" id="mr-dl" data-act="mrdl">Descargar archivo</button>' : ''}</div>`;
+    h += `<p class="note">Un archivo o un link con «${esc(name)}». Con cualquiera de los dos lo abrís en otro teléfono o se lo pasás a alguien. Para imprimirlo o mandarlo armado, bajalo en PDF o Excel.</p>`;
+    h += `<div class="acts"><button class="btn primary" id="mr-copy" data-act="mrcopy">Copiar link</button><button class="btn" id="mr-export" data-act="export">PDF o Excel…</button>${typeof navigator.share === 'function' ? '<button class="btn" id="mr-share" data-act="mrshare">Compartir…</button>' : ''}${CAPS.downloads ? '<button class="btn" id="mr-dl" data-act="mrdl">Descargar archivo</button>' : ''}</div>`;
     h += `<textarea class="inp mono mr-link" id="mr-link" readonly rows="3" aria-label="Link del rider" placeholder="Armando el link…">${esc(link)}</textarea>`;
     if (CAPS.ready && !CAPS.downloads) h += '<p class="note">Esta vista no permite descargar archivos: guardate el link.</p>';
     h += '<h3 class="hs">Abrir un rider</h3><p class="note">Pegá un link de rider o elegí un archivo de rider. Se abre y queda en Mis riders.</p>';
