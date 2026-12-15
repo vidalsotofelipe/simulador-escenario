@@ -547,6 +547,8 @@ svg .el.dragging { cursor: grabbing; }
 .arr-info span { flex: 1 1 200px; min-width: 0; }
 .tray { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 12px; border-top: 1px solid var(--line); background: var(--surface-2); }
 .tray-t { font: 600 12px/1.2 var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-right: 4px; }
+.tray-sep { flex-basis: 100%; height: 0; }
+.chip.place.new { border-style: solid; border-color: var(--line); background: var(--surface); font-weight: 600; }
 .chip.place { cursor: grab; touch-action: none; border: 1.5px dashed var(--accent); background: var(--surface); color: var(--ink); min-height: 34px; }
 .drag-ghost { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; margin: -16px 0 0 -24px; padding: 7px 12px; border-radius: 999px; background: var(--ink); color: var(--surface); font: 600 13px/1 var(--f-display); letter-spacing: .03em; box-shadow: var(--shadow); white-space: nowrap; }
 @media (min-width: 980px) {
@@ -1217,6 +1219,9 @@ svg .pl-cap.halo.out { stroke: var(--room); }
 .snk-row > div:first-child { flex: 1 1 220px; }
 .snk-lines { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
 .cb-via { display: block; font-size: 12px; color: var(--ink-2); }
+.snk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 12px; }
+.fld label.snk-ln, .snk-ln { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font: inherit; color: var(--ink); }
+.fld label.snk-ln .mono, .snk-ln .mono { font-weight: 600; font-size: 13.5px; }
 /* Arrastrar canales en la grilla del rider */
 .cgrid .cslot[data-act="r-editch"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 body.cs-dragging { -webkit-user-select: none; user-select: none; }
@@ -1224,10 +1229,10 @@ body.cs-dragging, body.cs-dragging * { cursor: grabbing !important; }
 .cslot.dragsrc { opacity: .45; }
 .cslot.drop-ok { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .cslot.drop-bad { background: var(--bad-bg); box-shadow: inset 0 0 0 2px var(--bad); }
-.drag-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 13.5px; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); }
-.drag-ghost b { font-size: 14.5px; }
-.drag-ghost.ok span { color: #a6e8bd; }
-.drag-ghost.bad span { color: #ffb8ad; }
+.cs-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; display: grid; gap: 2px; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 13.5px; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); }
+.cs-ghost b { font-size: 14.5px; }
+.cs-ghost.ok span { color: #a6e8bd; }
+.cs-ghost.bad span { color: #ffb8ad; }
 /* Mover un instrumento de canal */
 .mv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .mv-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
@@ -1841,6 +1846,10 @@ function normalizeConfig(raw) {
       o.color = typeof x.color === 'string' && Object.prototype.hasOwnProperty.call(SNAKE_COLORS, x.color) ? x.color : 'rojo';
       o.ins = Number.isInteger(x.ins) ? clamp(x.ins, 0, SNAKE_MAX_IN) : K.ins;
       o.outs = Number.isInteger(x.outs) ? clamp(x.outs, 0, SNAKE_MAX_OUT) : K.outs;
+      if (x.man === true) {
+        const ids = (a, n) => (Array.isArray(a) ? a.slice(0, n).map(v => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : null)) : []);
+        o.man = true; o.lines = ids(x.lines, o.ins); o.olines = ids(x.olines, o.outs);
+      }
     }
     return o;
   });
@@ -5100,7 +5109,7 @@ function cablesMarkup() {
   });
   for (const sn of snakePatch().list) {
     if (!sn.ins.length && !sn.outs.length) continue;
-    const [x1, y1] = sn.f.pos, [x2, y2] = sn.ins.length ? dlInPt(sn.ins[0].ch) : dlOutPt(sn.outs[0].n), d = curve(x1, y1, x2, y2);
+    const [x1, y1] = sn.f.pos, [x2, y2] = sn.ins.length ? dlInPt(Math.min(...sn.ins.map(s => s.ch))) : dlOutPt(Math.min(...sn.outs.map(b => b.n))), d = curve(x1, y1, x2, y2);
     p.push(`<path d="${d}" fill="none" stroke="#16191d" stroke-width="3.4" stroke-linecap="round" opacity="0.55"/><path d="${d}" fill="none" stroke="${snkHex(sn.f)}" stroke-width="2.4" stroke-linecap="round"/>`);
   }
   for (const src of DL_SOURCES) {
@@ -5531,8 +5540,8 @@ function planBar() {
   const R = ev(), bad = R.health.filter(x => !x.ok).length;
   const chip = healthAllowed() ? `<button class="pill ${bad ? 'warn' : 'ok'}" data-act="health">${bad ? bad + ' para revisar' : 'Todo en orden'}</button>` : '';
   // En pantalla completa, solo lo que sirve para mirar y organizar el escenario
-  if (UI.planFull) return `<div class="plan-bar">${fsBtn()}<button class="btn sm" id="pb-trace" data-act="tracepick">Rastrear señal</button><button class="btn sm" id="pb-arrange" data-act="arrange">Organizar</button><button class="btn sm" id="pb-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn sm tgl" id="pb-net" data-act="nettoggle" aria-pressed="${!!UI.net}">Red Aurora</button><span class="sp"></span>${chip}${zoomBtns()}</div>`;
-  return `<div class="plan-bar"><button class="btn sm" id="pb-power" data-act="sheet" data-arg="power">Energía</button><button class="btn sm" id="pb-trace" data-act="tracepick">Rastrear señal</button><button class="btn sm" id="pb-arrange" data-act="arrange">Organizar</button><button class="btn sm" id="pb-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn sm" id="pb-pdf" data-act="export">PDF</button><button class="btn sm tgl" id="pb-net" data-act="nettoggle" aria-pressed="${!!UI.net}">Red Aurora</button><button class="btn sm" id="pb-guide" data-act="tour" data-arg="escenario">Guía</button>${fsBtn()}<span class="sp"></span>${chip}${zoomBtns()}</div>`;
+  if (UI.planFull) return `<div class="plan-bar">${fsBtn()}<button class="btn sm" id="pb-trace" data-act="tracepick">Rastrear señal</button><button class="btn sm" id="pb-arrange" data-act="arrange">Organizar</button><button class="btn sm" id="pb-snakes" data-act="sheet" data-arg="snakes">Mangueras</button><button class="btn sm" id="pb-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn sm tgl" id="pb-net" data-act="nettoggle" aria-pressed="${!!UI.net}">Red Aurora</button><span class="sp"></span>${chip}${zoomBtns()}</div>`;
+  return `<div class="plan-bar"><button class="btn sm" id="pb-power" data-act="sheet" data-arg="power">Energía</button><button class="btn sm" id="pb-trace" data-act="tracepick">Rastrear señal</button><button class="btn sm" id="pb-arrange" data-act="arrange">Organizar</button><button class="btn sm" id="pb-snakes" data-act="sheet" data-arg="snakes">Mangueras</button><button class="btn sm" id="pb-stage" data-act="sheet" data-arg="stage">Forma y medidas</button><button class="btn sm" id="pb-pdf" data-act="export">PDF</button><button class="btn sm tgl" id="pb-net" data-act="nettoggle" aria-pressed="${!!UI.net}">Red Aurora</button><button class="btn sm" id="pb-guide" data-act="tour" data-arg="escenario">Guía</button>${fsBtn()}<span class="sp"></span>${chip}${zoomBtns()}</div>`;
 }
 function arrangeInfo() {
   if (!UI.arrange) return '';
@@ -5545,7 +5554,7 @@ function arrangeInfo() {
     const m = monById(kid), opts = CFG.inst.filter(i => i.where === 'dl32');
     grp = `<label class="arr-grp"><span>Va con</span><select class="inp" id="arr-with" data-monwith="${esc(kid)}"><option value="">Ningún músico</option>${opts.map(i => `<option value="${esc(i.id)}"${m && m.with === i.id ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select></label>`;
   }
-  const fixBtn = kk === 'fix' ? `<button class="btn sm" id="pb-editfix" data-act="sheet" data-arg="editfix:${esc(kid)}">Editar</button>` : '';
+  const fixBtn = kk === 'fix' ? `${hasPorts(fixById(kid)) ? `<button class="btn sm primary" id="pb-snklines" data-act="sheet" data-arg="snklines:${esc(kid)}">Conexiones</button>` : ''}<button class="btn sm" id="pb-editfix" data-act="sheet" data-arg="editfix:${esc(kid)}">Editar</button>` : '';
   return `<div class="arr-info" aria-live="polite"><span><b>${esc(elName(k))}</b> elegido.${with_.length ? ` Se mueve junto con ${esc(listJoin(with_))}.` : ''}</span>${grp}${xfCtl(k)}${fixBtn}${canRemove ? `<button class="btn sm ghost" id="pb-unplace" data-act="unplace" data-arg="${esc(k)}">Quitar del escenario</button>` : ''}</div>`;
 }
 function unplacedList() {
@@ -5556,9 +5565,13 @@ function unplacedList() {
 }
 function trayMarkup() {
   const items = unplacedList();
-  if (!items.length) return '';
+  if (!items.length && !UI.arrange) return '';
   if (!UI.arrange) return `<div class="tray"><span class="tray-t">${items.length === 1 ? '1 elemento sin ubicar' : items.length + ' elementos sin ubicar'}</span><button class="btn sm" id="tray-go" data-act="arrange">Ubicar</button></div>`;
-  return `<div class="tray"><span class="tray-t">Sin ubicar: tocá o arrastrá al plano</span>${items.map(([key, name]) => `<button class="chip place" id="tray-${key.replace(/[^\w-]/g, '-')}" data-place="${key}" data-act="placechip" data-arg="${key}">${esc(name)}</button>`).join('')}</div>`;
+  const chip = (key, name, cls) => `<button class="chip place${cls || ''}" id="tray-${key.replace(/[^\w-]/g, '-')}" data-place="${key}" data-act="placechip" data-arg="${key}">${esc(name)}</button>`;
+  let h = '<div class="tray">';
+  if (items.length) h += `<span class="tray-t">Sin ubicar: tocá o arrastrá al plano</span>${items.map(([key, name]) => chip(key, name)).join('')}<span class="tray-sep" aria-hidden="true"></span>`;
+  h += `<span class="tray-t">Agregar: arrastralo al plano</span>${chip('new:manguera', '+ Manguera', ' new')}${chip('new:cajapiso', '+ Boca de piso', ' new')}`;
+  return h + '</div>';
 }
 function grpLegend() {
   return `<span class="lg-grp">${PA_GROUPS.map(g => `<span><b class="lgk">${g.id}</b>${esc(g.name)}</span>`).join('')}</span>`;
@@ -5716,6 +5729,17 @@ function groupOf(key) {
 const elOf = key => document.getElementById('el-' + key.replace(/[^\w-]/g, '-'));
 function groupNames(key) { return groupOf(key).filter(x => x !== key).map(elName); }
 function cfgPosChanged() { saveDraft(); render(); }
+// Agregar una manguera, una boca u otro elemento fijo desde el plano, donde se soltó
+function placeNew(kind, p) {
+  if (!FIX_KINDS[kind]) return;
+  const f = addFixture(kind);
+  if (!f) return;
+  pushUndo('fix:' + f.id, f.pos.slice());
+  if (p) f.pos = clampPos('fix:' + f.id, p);
+  UI.view = 'escenario'; UI.arrange = true; UI.sheet = null; UI.sel = 'fix:' + f.id;
+  saveDraft(); render();
+  toast('ok', `${f.name} está en el escenario.${hasPorts(f) ? ' Se le conectan solos los canales más cercanos; para elegirlos, tocá Conexiones.' : ''}`);
+}
 function placeAt(key, p) {
   const prev = getElPos(key);
   setElPos(key, p);
@@ -5827,13 +5851,15 @@ function onTrayEnd(e) {
   if (!d) return;
   trayCleanup(d);
   UI.justDragged = Date.now();
-  if (!d.moved) { if (!getElPos(d.key)) placeAt(d.key, freeSpot()); return; }
+  const isNew = d.key.startsWith('new:');
+  if (!d.moved) { if (isNew) placeNew(d.key.slice(4), null); else if (!getElPos(d.key)) placeAt(d.key, freeSpot()); return; }
   const svg = document.getElementById('plan-svg');
   if (!svg) return;
   const r = svg.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { toast('warn', 'Soltalo dentro del plano para ubicarlo.'); return; }
   const p = svgPoint(svg, e);
-  if (p) placeAt(d.key, clampPos(d.key, p));
+  if (p && isNew) placeNew(d.key.slice(4), p);
+  else if (p) placeAt(d.key, clampPos(d.key, p));
 }
 function arrangeKey(e, t) {
   const key = t.dataset.drag, p = getElPos(key);
@@ -5875,7 +5901,7 @@ const PLAN_ACT = {
     UI.sel = u.pos ? u.key : null;
     cfgPosChanged();
   },
-  placechip(key) { if (key && !getElPos(key)) placeAt(key, freeSpot()); },
+  placechip(key) { if (key && key.startsWith('new:')) placeNew(key.slice(4), null); else if (key && !getElPos(key)) placeAt(key, freeSpot()); },
   unplace(key) { if (key && /^(inst|mon):/.test(key)) unplaceEl(key); },
   planfull() { setPlanFull(!UI.planFull); },
   // Giro de a 15°, espejo y tamaño (en los fijos, el tamaño cambia sus medidas)
@@ -6223,6 +6249,14 @@ const MOVE_SHEETS = {
   }
 };
 const MOVE_ACT = {
+  snkauto(id) {
+    const f = fixById(id);
+    if (!f) return;
+    f.man = false; delete f.lines; delete f.olines;
+    UI.sheet = { type: 'snakes' };
+    saveDraft(); render();
+    toast('ok', `${f.name} vuelve a llenarse sola con lo que está más cerca.`);
+  },
   'r-moveinst'(id) { const inst = instById(id); if (inst) openSheet({ type: 'moveinst', id }); },
   'r-movego'(id) {
     const inst = instById(id), o = UI.sheet;
@@ -6275,7 +6309,7 @@ function csDragStart() {
   try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* nada */ }
   document.body.classList.add('cs-dragging');
   const g = document.createElement('div');
-  g.className = 'drag-ghost'; g.setAttribute('aria-hidden', 'true');
+  g.className = 'cs-ghost'; g.setAttribute('aria-hidden', 'true');
   document.body.appendChild(g);
   CSD.ghost = g;
   csMarks(CSD.inst.ch.map(c => c.n), 'dragsrc');
@@ -6289,12 +6323,12 @@ function csDragOver() {
   g.style.transform = `translate(${Math.max(4, Math.round(gx))}px, ${Math.max(4, Math.round(gy))}px)`;
   csUnmark(false);
   const n = csSlotN(document.elementFromPoint(CSD.x, CSD.y)), name = `<b>${esc(CSD.inst.name)}</b>`;
-  if (!n) { CSD.t = null; CSD.plan = null; g.className = 'drag-ghost'; g.innerHTML = name + '<span>Soltalo sobre un canal</span>'; return; }
+  if (!n) { CSD.t = null; CSD.plan = null; g.className = 'cs-ghost'; g.innerHTML = name + '<span>Soltalo sobre un canal</span>'; return; }
   const t = clamp(n - CSD.off, 1, 33 - CSD.k), p = planMove(CSD.inst, t);
   CSD.t = t; CSD.plan = p;
   csMarks(range(t, t + CSD.k - 1), p.ok || p.same ? 'drop-ok' : 'drop-bad');
   const others = p.ok ? p.changes.filter(x => x.i !== CSD.inst).length : 0;
-  g.className = 'drag-ghost' + (p.ok ? ' ok' : p.same ? '' : ' bad');
+  g.className = 'cs-ghost' + (p.ok ? ' ok' : p.same ? '' : ' bad');
   g.innerHTML = name + `<span>${p.ok ? `→ canal ${t}${CSD.k > 1 ? '–' + (t + CSD.k - 1) : ''}${others ? ` · se ${others === 1 ? 'corre 1 canal' : `corren ${others} canales`}` : ''}` : p.same ? 'Queda donde está' : esc('No se puede: ' + p.why)}</span>`;
 }
 function csDragScroll() {
@@ -6379,7 +6413,10 @@ function saveChForm(id) {
   c.mons = BUSES.filter(b => { const el = document.getElementById('ec-m-' + b.id); return el && el.checked; }).map(b => b.id);
   const colEl = document.querySelector('#sheet input[name="ec-color"]:checked'), col = chColor(colEl && colEl.value), inv = !!(col && $('#ec-inv') && $('#ec-inv').checked);
   const all = $('#ec-colall') && $('#ec-colall').checked;
-  if ($('#ec-sn')) c.sn = snkRead('ec-sn');
+  if ($('#ec-sn')) {
+    const nx = snkRead('ec-sn');
+    if (nx !== c.sn || nx === undefined) { if (!snkAssign('in', c.id, nx)) toast('warn', 'Esa manguera no tiene líneas libres: liberá una en Conexiones.'); else c.sn = nx; }
+  }
   for (const x of all ? f.inst.ch : [c]) { x.color = col || undefined; x.inv = inv || undefined; }
   UI.sheet = null;
   const closed = cfgChanged(true);
@@ -6394,7 +6431,10 @@ function saveMonForm(id) {
   if (m.kind === 'stream' || m.kind === 'libre') m.pos = null;
   const w = $('#em-with') ? $('#em-with').value : '';
   m.with = w && instById(w) && instById(w).where === 'dl32' ? w : null;
-  if ($('#em-sn')) m.sn = snkRead('em-sn');
+  if ($('#em-sn')) {
+    const nx = snkRead('em-sn');
+    if (nx !== m.sn || nx === undefined) { if (!snkAssign('out', m.id, nx)) toast('warn', 'Esa manguera no tiene salidas libres: liberá una en Conexiones.'); else m.sn = nx; }
+  }
   m.sug = false;
   for (const s of SOURCES) {
     const el = document.getElementById('em-c-' + s.id);
@@ -6416,6 +6456,7 @@ function onSubmit(e) {
   else if (kind === 'ch') saveChForm(id);
   else if (kind === 'mon') saveMonForm(id);
   else if (kind === 'fix') saveFixForm(id);
+  else if (kind === 'snk') saveSnkLines(id);
 }
 function onPaOuts(el) {
   const p = PA_OUT_PAIRS.find(x => `${x[0]}-${x[1]}` === el.value);
@@ -7953,39 +7994,50 @@ const snkKindLabel = f => (f.kind === 'cajapiso' ? 'Boca' : 'Manguera');
 let SNK_MEMO = { cfg: null, key: '', val: null };
 function snakePatch() {
   const list = snakeList().filter(f => f.pos);
-  const ins = DL_SOURCES.filter(s => !s.tx && s.inst.pos);
-  const outs = BUSES.filter(b => ['piso', 'inear'].includes(b.kind) && b.mon.pos);
-  const key = JSON.stringify([list.map(f => [f.id, f.pos, f.ins, f.outs]), ins.map(s => [s.id, s.ch, s.inst.pos, s.inst.xf, s.cfg.sn]), outs.map(b => [b.id, b.n, b.mon.pos, b.mon.sn])]);
+  const wired = DL_SOURCES.filter(s => !s.tx), placed = wired.filter(s => s.inst.pos);
+  const wbus = BUSES.filter(b => ['piso', 'inear'].includes(b.kind)), pbus = wbus.filter(b => b.mon.pos);
+  const key = JSON.stringify([list.map(f => [f.id, f.pos, f.ins, f.outs, f.man ? [f.lines, f.olines] : 0]), wired.map(s => [s.id, s.ch, s.inst.pos, s.inst.xf, s.cfg.sn]), wbus.map(b => [b.id, b.n, b.mon.pos, b.mon.sn])]);
   if (SNK_MEMO.cfg === CFG && SNK_MEMO.key === key && SNK_MEMO.val) return SNK_MEMO.val;
-  const box = new Map(list.map(f => [f.id, { f, ins: [], outs: [] }]));
+  const box = new Map(list.map(f => [f.id, { f, inL: new Array(f.ins).fill(null), outL: new Array(f.outs).fill(null) }]));
+  const srcIdx = new Map(wired.map(s => [s.id, s])), busIdx = new Map(wbus.map(b => [b.id, b]));
+  const taken = new Set();
+  // Las armadas a mano: cada línea tiene lo que se eligió
+  for (const sn of box.values()) {
+    if (!sn.f.man) continue;
+    (sn.f.lines || []).slice(0, sn.f.ins).forEach((id, k) => { const s = id && srcIdx.get(id); if (s && !taken.has(s)) { sn.inL[k] = s; taken.add(s); } });
+    (sn.f.olines || []).slice(0, sn.f.outs).forEach((id, k) => { const b = id && busIdx.get(id); if (b && !taken.has(b)) { sn.outL[k] = b; taken.add(b); } });
+  }
   const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-  const fill = (items, cap, arr, manual, point) => {
-    const rest = [];
+  // Las demás se llenan solas: primero lo elegido en cada canal, después lo más cercano
+  const fill = (items, L, manual, point) => {
+    const auto = [...box.values()].filter(sn => !sn.f.man), lists = new Map(auto.map(sn => [sn, []])), rest = [];
     items.forEach((it, order) => {
+      if (taken.has(it)) return;
       const m = manual(it);
       if (m === 'dl32') return;
       const sn = m ? box.get(m) : null;
-      if (sn && sn[arr].length < sn.f[cap]) sn[arr].push(it);
+      if (sn && !sn.f.man && lists.get(sn).length < sn[L].length) { lists.get(sn).push(it); taken.add(it); }
       else rest.push([it, order]);
     });
     const pairs = [];
     for (const [it, order] of rest) {
       const p = point(it);
-      if (p) for (const sn of box.values()) if (sn.f[cap] > 0) pairs.push([dist(p, sn.f.pos), order, it, sn]);
+      if (p) for (const sn of auto) if (sn[L].length > 0) pairs.push([dist(p, sn.f.pos), order, it, sn]);
     }
     pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-    const done = new Set();
     for (const [, , it, sn] of pairs) {
-      if (done.has(it) || sn[arr].length >= sn.f[cap]) continue;
-      sn[arr].push(it); done.add(it);
+      if (taken.has(it) || lists.get(sn).length >= sn[L].length) continue;
+      lists.get(sn).push(it); taken.add(it);
     }
+    for (const [sn, arr] of lists) arr.sort((a, z) => (a.ch || a.n) - (z.ch || z.n)).forEach((it, k) => { sn[L][k] = it; });
   };
-  fill(ins, 'ins', 'ins', s => s.cfg.sn, s => srcAnchor(s));
-  fill(outs, 'outs', 'outs', b => b.mon.sn, b => b.mon.pos);
+  fill(placed, 'inL', s => s.cfg.sn, s => srcAnchor(s));
+  fill(pbus, 'outL', b => b.mon.sn, b => b.mon.pos);
   const src = new Map(), bus = new Map();
   for (const sn of box.values()) {
-    sn.ins.sort((a, z) => a.ch - z.ch).forEach((s, k) => src.set(s.id, { f: sn.f, line: k + 1 }));
-    sn.outs.sort((a, z) => a.n - z.n).forEach((b, k) => bus.set(b.id, { f: sn.f, line: k + 1 }));
+    sn.ins = sn.inL.filter(Boolean); sn.outs = sn.outL.filter(Boolean);
+    sn.inL.forEach((s, k) => { if (s) src.set(s.id, { f: sn.f, line: k + 1 }); });
+    sn.outL.forEach((b, k) => { if (b) bus.set(b.id, { f: sn.f, line: k + 1 }); });
   }
   const val = { list: [...box.values()], src, bus };
   SNK_MEMO = { cfg: CFG, key, val };
@@ -7999,8 +8051,8 @@ function rowsMangueras() {
   const rows = [];
   for (const sn of snakePatch().list) {
     const f = sn.f, cn = snkColor(f)[0];
-    for (let k = 1; k <= f.ins; k++) { const s = sn.ins[k - 1]; rows.push([f.name, cn, `Entrada ${k}`, s ? `DL32 · entrada ${s.input}` : '', s ? `${s.ch} · ${s.name}` : 'Libre']); }
-    for (let k = 1; k <= f.outs; k++) { const b = sn.outs[k - 1]; rows.push([f.name, cn, `Salida ${k}`, b ? `DL32 · salida ${b.n}` : '', b ? `M${b.n} · ${b.label}` : 'Libre']); }
+    for (let k = 1; k <= f.ins; k++) { const s = sn.inL[k - 1]; rows.push([f.name, cn, `Entrada ${k}`, s ? `DL32 · entrada ${s.input}` : '', s ? `${s.ch} · ${s.name}` : 'Libre']); }
+    for (let k = 1; k <= f.outs; k++) { const b = sn.outL[k - 1]; rows.push([f.name, cn, `Salida ${k}`, b ? `DL32 · salida ${b.n}` : '', b ? `M${b.n} · ${b.label}` : 'Libre']); }
   }
   return rows;
 }
@@ -8010,6 +8062,22 @@ function snkUsage(sn) {
 }
 function snkSwatch(f) { return `<span class="snk-sw" style="--sk:${snkHex(f)}" aria-hidden="true"></span>`; }
 const SNAKE_SHEETS = {
+  snklines(o) {
+    const f = fixById(o.id);
+    if (!f || !hasPorts(f)) return head('Conexiones', 'Mangueras') + '<p class="info">Esta manguera ya no está.</p>';
+    const P = snakePatch(), sn = P.list.find(x => x.f.id === f.id) || { inL: [], outL: [] };
+    const srcs = DL_SOURCES.filter(s => !s.tx).slice().sort((a, z) => a.ch - z.ch), mons = BUSES.filter(b => ['piso', 'inear'].includes(b.kind));
+    const where = (v, unplaced) => (v && v.f.id !== f.id ? ` — en ${v.f.name} · ${v.line}` : !v && unplaced ? ' — sin ubicar' : !v ? ' — directo a la DL32' : '');
+    const inOpt = cur => `<option value="">Libre</option>` + srcs.map(s => `<option value="${esc(s.id)}"${cur && cur.id === s.id ? ' selected' : ''}>${s.ch} · ${esc(s.name)}${esc(where(P.src.get(s.id), !s.inst.pos))}</option>`).join('');
+    const outOpt = cur => `<option value="">Libre</option>` + mons.map(b => `<option value="${esc(b.id)}"${cur && cur.id === b.id ? ' selected' : ''}>M${b.n} · ${esc(b.label)}${esc(where(P.bus.get(b.id), !b.mon.pos))}</option>`).join('');
+    let h = head('Conexiones', f.name) + `<form class="form" data-form="snk" data-id="${esc(f.id)}">`;
+    h += `<p class="info">Elegí qué va enchufado en cada línea de ${esc(f.name)}. ${f.man ? 'Está armada a mano: no se llena sola.' : 'Ahora se llena sola con lo que está más cerca; si guardás cambios, queda armada a mano.'} Si elegís algo que estaba en otra manguera, pasa a esta.</p>`;
+    if (f.ins) h += `<fieldset class="fld"><legend>Entradas</legend><div class="snk-grid">${range(1, f.ins).map(k => `<label class="snk-ln" for="sl-in-${k}"><span class="mono">In ${k}</span><select class="inp" id="sl-in-${k}" data-snkin="${k}">${inOpt(sn.inL[k - 1])}</select></label>`).join('')}</div></fieldset>`;
+    if (f.outs) h += `<fieldset class="fld"><legend>Salidas</legend><div class="snk-grid">${range(1, f.outs).map(k => `<label class="snk-ln" for="sl-out-${k}"><span class="mono">Out ${k}</span><select class="inp" id="sl-out-${k}" data-snkout="${k}">${outOpt(sn.outL[k - 1])}</select></label>`).join('')}</div></fieldset>`;
+    if (!f.ins && !f.outs) h += '<p class="note">No tiene entradas ni salidas: agregalas con Editar.</p>';
+    h += `<div class="acts"><button type="submit" class="btn primary" id="sl-save">Guardar conexiones</button>${f.man ? `<button type="button" class="btn" id="sl-auto" data-act="snkauto" data-arg="${esc(f.id)}">Que se llene sola</button>` : ''}<button type="button" class="btn ghost" data-act="close">Cancelar</button></div></form>`;
+    return h;
+  },
   snakes() {
     const P = snakePatch(), list = snakeList();
     let h = head('Mangueras y bocas de piso', 'Escenario');
@@ -8018,8 +8086,10 @@ const SNAKE_SHEETS = {
     if (!list.length) h += '<p class="note empty">Todavía no hay mangueras. Agregá una: aparece en el medio del escenario y la arrastrás hasta su lugar.</p>';
     else {
       h += '<div class="rows">' + P.list.map(sn => {
-        const f = sn.f, lines = sn.ins.map((s, k) => `${k + 1} ${s.name}`).concat(sn.outs.map((b, k) => `Out ${k + 1} M${b.n}`));
-        return `<div class="lrow snk-row"><div><b>${snkSwatch(f)}${esc(f.name)}</b><span>${esc(snkUsage(sn))}</span>${lines.length ? `<span class="snk-lines">${esc(lines.join(' · '))}</span>` : ''}</div><div class="acts"><button class="btn sm" id="snk-ed-${esc(f.id)}" data-act="sheet" data-arg="editfix:${esc(f.id)}">Editar</button><button class="btn sm" id="snk-mv-${esc(f.id)}" data-act="fixmove" data-arg="${esc(f.id)}">Ubicar</button><button class="btn sm ghost" id="snk-del-${esc(f.id)}" data-act="fixdel" data-arg="${esc(f.id)}">Quitar</button></div></div>`;
+        const f = sn.f, lines = [];
+        sn.inL.forEach((s, k) => { if (s) lines.push(`${k + 1} ${s.name}`); });
+        sn.outL.forEach((b, k) => { if (b) lines.push(`Out ${k + 1} M${b.n}`); });
+        return `<div class="lrow snk-row"><div><b>${snkSwatch(f)}${esc(f.name)}${f.man ? ' <span class="pill">A mano</span>' : ''}</b><span>${esc(snkUsage(sn))}</span>${lines.length ? `<span class="snk-lines">${esc(lines.join(' · '))}</span>` : ''}</div><div class="acts"><button class="btn sm primary" id="snk-ln-${esc(f.id)}" data-act="sheet" data-arg="snklines:${esc(f.id)}">Conexiones</button><button class="btn sm" id="snk-ed-${esc(f.id)}" data-act="sheet" data-arg="editfix:${esc(f.id)}">Editar</button><button class="btn sm" id="snk-mv-${esc(f.id)}" data-act="fixmove" data-arg="${esc(f.id)}">Ubicar</button><button class="btn sm ghost" id="snk-del-${esc(f.id)}" data-act="fixdel" data-arg="${esc(f.id)}">Quitar</button></div></div>`;
       }).join('') + '</div>';
       const direct = DL_SOURCES.filter(s => !s.tx && s.inst.pos && !P.src.has(s.id));
       if (direct.length) h += `<p class="note">Van directo a la DL32: ${esc(listJoin(direct.map(s => `${s.ch} ${s.name}`), 8))}.${direct.some(s => s.cfg.sn !== 'dl32') ? ' No entran en ninguna manguera: agregá entradas o una manguera más.' : ''}</p>`;
@@ -8030,6 +8100,46 @@ const SNAKE_SHEETS = {
     return h;
   }
 };
+// Guardar lo elegido línea por línea
+function saveSnkLines(id) {
+  const f = fixById(id);
+  if (!f || !hasPorts(f)) { closeSheet(); return; }
+  const read = (pre, n) => { const seen = new Set(); return range(1, n).map(k => { const el = document.getElementById(pre + k), v = el ? el.value : ''; if (!v || seen.has(v)) return null; seen.add(v); return v; }); };
+  const before = snakePatch().list.find(x => x.f.id === f.id);
+  const oldIns = before ? before.ins.map(s => s.id) : [], oldOuts = before ? before.outs.map(b => b.id) : [];
+  const ins = read('sl-in-', f.ins), outs = read('sl-out-', f.outs);
+  f.man = true; f.lines = ins; f.olines = outs;
+  // Lo elegido sale de las otras mangueras armadas a mano
+  for (const g of snakeList()) if (g !== f && g.man) { g.lines = (g.lines || []).map(x => (ins.includes(x) ? null : x)); g.olines = (g.olines || []).map(x => (outs.includes(x) ? null : x)); }
+  for (const cid of ins) { const r = cid && chById(cid); if (r) r.c.sn = f.id; }
+  for (const mid of outs) { const m = mid && monById(mid); if (m) m.sn = f.id; }
+  // Lo que se sacó de esta manguera vuelve a conectarse solo (a otra manguera o directo)
+  for (const cid of oldIns) if (!ins.includes(cid)) { const r = chById(cid); if (r && r.c.sn === f.id) r.c.sn = undefined; }
+  for (const mid of oldOuts) if (!outs.includes(mid)) { const m = monById(mid); if (m && m.sn === f.id) m.sn = undefined; }
+  UI.sheet = { type: 'snakes' };
+  saveDraft(); render();
+  toast('ok', `Conexiones guardadas en ${f.name}.`);
+}
+// Al elegir la manguera desde un canal o monitor: si esa manguera está armada a mano, va a su primera línea libre
+function snkAssign(kind, id, target) {
+  const linesKey = kind === 'in' ? 'lines' : 'olines', cap = kind === 'in' ? 'ins' : 'outs';
+  for (const g of snakeList()) if (g.man && Array.isArray(g[linesKey])) g[linesKey] = g[linesKey].map(x => (x === id ? null : x));
+  const f = target && target !== 'dl32' ? fixById(target) : null;
+  if (!f || !f.man) return true;
+  const arr = (f[linesKey] || []).slice(0, f[cap]);
+  while (arr.length < f[cap]) arr.push(null);
+  const valid = v => (kind === 'in' ? !!(v && chById(v)) : !!(v && monById(v)));
+  const k = arr.findIndex(v => !valid(v));
+  if (k < 0) return false;
+  arr[k] = id; f[linesKey] = arr;
+  return true;
+}
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t || !(t.dataset.snkin || t.dataset.snkout) || !t.value) return;
+  const sel = t.dataset.snkin ? '[data-snkin]' : '[data-snkout]';
+  document.querySelectorAll('#sheet ' + sel).forEach(o => { if (o !== t && o.value === t.value) o.value = ''; });
+});
 // Elegir la manguera en el editor del canal o del monitor
 function snkSelect(id, cur, current, cap) {
   const P = snakePatch(), list = P.list;
@@ -8051,9 +8161,8 @@ function snkFixFields(f) {
   const nums = (a, b) => range(a, b).map(n => [n, String(n)]);
   let h = `<fieldset class="fld"><legend>Conexiones</legend><div class="fld"><label for="ef-color">Color de la cinta</label><select class="inp" id="ef-color">${optList(Object.entries(SNAKE_COLORS).map(([k, [l]]) => [k, l]), f.color)}</select></div>`;
   h += `<div class="fld2"><div class="fld"><label for="ef-ins">Entradas</label><select class="inp" id="ef-ins">${optList(nums(0, SNAKE_MAX_IN), f.ins)}</select></div><div class="fld"><label for="ef-outs">Salidas</label><select class="inp" id="ef-outs">${optList(nums(0, SNAKE_MAX_OUT), f.outs)}</select></div></div>`;
-  if (sn && (sn.ins.length || sn.outs.length)) {
-    h += `<ul class="mv-list">${sn.ins.map((s, k) => `<li><span class="mono">In ${k + 1}</span> ${s.ch} · ${esc(s.name)}</li>`).join('')}${sn.outs.map((b, k) => `<li><span class="mono">Out ${k + 1}</span> M${b.n} · ${esc(b.label)}</li>`).join('')}</ul>`;
-  } else h += '<p class="note">Todavía no tiene nada conectado. Se conectan solos los canales y monitores que estén más cerca.</p>';
+  h += `<p class="note">${sn ? esc(snkUsage(sn)) + '. ' : ''}${f.man ? 'Las líneas están elegidas a mano.' : 'Se llena sola con lo que está más cerca.'}</p>`;
+  h += `<button type="button" class="btn sm" id="ef-lines" data-act="sheet" data-arg="snklines:${esc(f.id)}">Editar conexiones</button>`;
   return h + '</fieldset>';
 }
 function cableRows() {
